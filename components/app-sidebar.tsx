@@ -1,4 +1,5 @@
-"use client"
+"use client";
+
 import {
   Plus,
   LayoutGrid,
@@ -9,7 +10,7 @@ import {
   BarChart2,
   Settings,
   LogOut,
-} from "lucide-react"
+} from "lucide-react";
 
 import {
   Sidebar,
@@ -22,23 +23,25 @@ import {
   SidebarMenuBadge,
   SidebarMenuItem,
   SidebarMenuButton,
-} from "@/components/ui/sidebar"
-import Link from "next/link"
-import { usePathname } from "next/navigation"
+} from "@/components/ui/sidebar";
+import Link from "next/link";
+import { logout } from "@/actions/auth";
+import { usePathname } from "next/navigation";
 
 // Navigation items configuration
 const navItems = [
-  { title: "Dashboard", icon: LayoutGrid, isActive: true ,href: "/dashboard"},
+  { title: "Dashboard", icon: LayoutGrid, href: "/dashboard" },
   { title: "Invoices", icon: FileText, badge: "3", href: "/invoices" },
   { title: "Clients", icon: Users, badge: "6", href: "/clients" },
   { title: "Payments", icon: CreditCard, href: "/payments" },
   { title: "Templates", icon: Shuffle, href: "/templates" },
   { title: "Reports", icon: BarChart2, href: "/reports" },
   { title: "Settings", icon: Settings, href: "/settings" },
-]
+];
 
 export function AppSidebar() {
-    const pathname= usePathname()
+  const pathname = usePathname();
+
   return (
     <Sidebar className="border-r border-stone-200 bg-[#FAFAFA] text-stone-800">
       {/* 1. Header: Logo & Branding */}
@@ -72,39 +75,48 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu className="space-y-1">
-              {navItems.map((item) => (
-                <SidebarMenuItem key={item.title} >
-                  <Link href={item.href} className="flex items-center gap-3 cursor-default">
+              {navItems.map((item) => {
+                const isActive = pathname === item.href;
+
+                return (
+                  <SidebarMenuItem key={item.title}>
+                    <Link
+                      href={item.href}
+                      className="flex items-center gap-3 cursor-default"
+                    >
                       <SidebarMenuButton
                         asChild
-                        isActive={item.isActive}
-                        className={`h-11 rounded-xl  px-3.5 py-2  transition-colors ${
-                          item.isActive
+                        isActive={isActive}
+                        className={`h-11 rounded-xl px-3.5 py-2 transition-colors ${
+                          isActive
                             ? "bg-[#e7ded2] font-semibold text-[#162244] hover:bg-[#E2DCd3]"
                             : "text-stone-600 hover:bg-stone-200/50 hover:text-stone-900"
                         }`}
                       >
-                      
+                        <div className="flex items-center gap-3">
                           <item.icon className="h-5 w-5 stroke-[1.75]" />
-                          <span className="text-sm font-medium">{item.title}</span>
-                      
+                          <span className="text-sm font-medium">
+                            {item.title}
+                          </span>
+                        </div>
                       </SidebarMenuButton>
-                  </Link>
+                    </Link>
 
-                  {/* Badge Counter */}
-                  {item.badge && (
-                    <SidebarMenuBadge className="right-3 hidden rounded-full bg-stone-200/80 px-2 py-0.5 text-xs font-medium text-stone-600">
-                      {item.badge}
-                    </SidebarMenuBadge>
-                  )}
-                </SidebarMenuItem>
-              ))}
+                    {/* Badge Counter */}
+                    {item.badge && (
+                      <SidebarMenuBadge className="right-3 hidden rounded-full bg-stone-200/80 px-2 py-0.5 text-xs font-medium text-stone-600">
+                        {item.badge}
+                      </SidebarMenuBadge>
+                    )}
+                  </SidebarMenuItem>
+                );
+              })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
 
-      {/* 3. Footer: User Profile Card */}
+      {/* 3. Footer: User Profile Card & Logout */}
       <SidebarFooter className="p-4 border-t border-stone-200/80">
         <div className="flex items-center justify-between rounded-2xl bg-stone-100/80 p-3 shadow-sm border border-stone-200/60">
           <div className="flex items-center gap-3">
@@ -129,12 +141,18 @@ export function AppSidebar() {
             </div>
           </div>
 
-          {/* Action Icon */}
-          <button className="text-stone-500 hover:text-stone-800 transition-colors p-1">
-            <LogOut className="h-5 w-5" />
-          </button>
+          {/* Connected Logout Action */}
+          <form action={logout}>
+            <button
+              type="submit"
+              title="Sign out"
+              className="text-stone-500 hover:text-rose-600 transition-colors p-1.5 rounded-lg hover:bg-rose-50"
+            >
+              <LogOut className="h-5 w-5" />
+            </button>
+          </form>
         </div>
       </SidebarFooter>
     </Sidebar>
-  )
+  );
 }

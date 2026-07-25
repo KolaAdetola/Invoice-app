@@ -128,3 +128,20 @@
     @apply font-sans;
   }
 }
+
+@media print {
+  body {
+    background-color: white !important;
+  }
+  /* Hide everything except the invoice container */
+  header,
+  .print\:hidden {
+    display: none !important;
+  }
+  /* Ensure the invoice container takes up full page cleanly */
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+}
