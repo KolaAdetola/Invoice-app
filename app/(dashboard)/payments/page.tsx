@@ -1,8 +1,8 @@
 "use client"
 
 import React, { useState, useEffect, useMemo } from "react"
-import { TrendingUp, Loader2 } from "lucide-react"
-import { createClient } from "@/lib/supabase/client" // Adjust import path as needed
+import { TrendingUp, Loader2, CheckCircle2, AlertCircle, Clock } from "lucide-react"
+import { createClient } from "@/lib/supabase/client"
 
 // Transaction Interface matching live Supabase records
 export interface Transaction {
@@ -35,39 +35,45 @@ export default function PaymentsPage() {
   const supabase = createClient()
 
   // 1. Fetch live invoice & client data from Supabase
+  // 1. Fetch live invoice & client data from Supabase
   const fetchLedgerData = async () => {
     setIsLoading(true)
     try {
-      // Query invoices joined with client details
-      const { data: invoiceData, error } = await supabase
+      // Step A: Fetch all columns from invoices to prevent 400 Bad Request on missing columns
+      const { data: invoiceData, error: invoiceError } = await supabase
         .from("invoices")
-        .select(`
-          id,
-          invoice_number,
-          amount,
-          total,
-          status,
-          payment_method,
-          created_at,
-          due_date,
-          clients (
-            name,
-            contact_person
-          )
-        `)
+        .select("*")
         .order("created_at", { ascending: false })
 
-      if (error) {
-        console.error("Error fetching ledger invoices:", error.message)
+      if (invoiceError) {
+        console.error("Error fetching invoices:", invoiceError.message)
+        setIsLoading(false)
         return
       }
 
+      // Step B: Fetch clients separately to avoid PostgREST relationship join errors
+      const { data: clientsData, error: clientError } = await supabase
+        .from("clients")
+        .select("*")
+
+      if (clientError) {
+        console.error("Error fetching clients:", clientError.message)
+      }
+
+      // Map clients into a fast lookup map (handles both client_id and client fields)
+      const clientMap = new Map((clientsData || []).map((c: any) => [c.id, c]))
+
       if (invoiceData) {
-        // Map DB items to UI transaction structure
+        // Map DB items to UI transaction structure safely
         const mappedTx: Transaction[] = invoiceData.map((inv: any) => {
-          const clientObj = Array.isArray(inv.clients) ? inv.clients[0] : inv.clients
-          const partnerName = clientObj?.name || "Client Account"
-          
+          const clientObj =
+            clientMap.get(inv.client_id) ||
+            clientMap.get(inv.client) ||
+            inv.clients
+
+          const partnerName =
+            clientObj?.name || clientObj?.contact_person || inv.client_name || "Client Account"
+
           // Generate Initials
           const initials = partnerName
             .split(" ")
@@ -76,8 +82,8 @@ export default function PaymentsPage() {
             .substring(0, 2)
             .toUpperCase()
 
-          // Parse amount
-          const rawAmt = Number(inv.amount || inv.total || 0)
+          // Fallback through common amount column names
+          const rawAmt = Number(inv.total ?? inv.amount ?? inv.subtotal ?? 0)
           const formattedAmt = `$${rawAmt.toLocaleString("en-US", {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
@@ -111,7 +117,7 @@ export default function PaymentsPage() {
             id: String(inv.id),
             partner: partnerName,
             initials: initials || "PA",
-            method: inv.payment_method || "Wire Transfer",
+            method: inv.payment_method || inv.method || "Wire Transfer",
             dateTime: txDate,
             amount: formattedAmt,
             rawAmount: rawAmt,
@@ -123,9 +129,13 @@ export default function PaymentsPage() {
 
         // Build activity feed from invoices
         const activityList: ActivityItem[] = invoiceData.slice(0, 5).map((inv: any, idx: number) => {
-          const clientObj = Array.isArray(inv.clients) ? inv.clients[0] : inv.clients
-          const pName = clientObj?.name || "Partner"
-          const amt = Number(inv.amount || inv.total || 0).toLocaleString("en-US", {
+          const clientObj =
+            clientMap.get(inv.client_id) ||
+            clientMap.get(inv.client) ||
+            inv.clients
+
+          const pName = clientObj?.name || inv.client_name || "Partner"
+          const amt = Number(inv.total ?? inv.amount ?? 0).toLocaleString("en-US", {
             minimumFractionDigits: 2,
           })
           const invNum = inv.invoice_number || `#INV-${inv.id}`
@@ -137,14 +147,16 @@ export default function PaymentsPage() {
               })
             : "Recently"
 
-          if (inv.status?.toUpperCase() === "PAID") {
+          const statusStr = String(inv.status || "").toUpperCase()
+
+          if (["PAID", "SETTLED", "COMPLETED"].includes(statusStr)) {
             return {
               id: String(idx),
               title: "Payment Confirmed",
               time: timeLabel,
               description: `${pName} settled ${invNum} ($${amt}) via ${inv.payment_method || "Wire Transfer"}.`,
             }
-          } else if (inv.status?.toUpperCase() === "OVERDUE") {
+          } else if (["OVERDUE", "EXPIRED"].includes(statusStr)) {
             return {
               id: String(idx),
               title: "Overdue Notice Escalated",
@@ -174,7 +186,30 @@ export default function PaymentsPage() {
     fetchLedgerData()
   }, [])
 
-  // 2. Computed KPI Metrics
+  // 2. Interactive Handlers: Mark Transaction as Paid with Optimistic UI Update
+  const handleMarkAsPaid = async (id: string) => {
+    const previousTransactions = [...transactions]
+
+    // Optimistically update local state
+    setTransactions((prev) =>
+      prev.map((tx) => (tx.id === id ? { ...tx, status: "PAID" as const } : tx))
+    )
+
+    // Sync changes to Supabase database
+    const { error } = await supabase
+      .from("invoices")
+      .update({ status: "paid" })
+      .eq("id", id)
+
+    if (error) {
+      console.error("Failed to mark transaction as paid:", error.message)
+      alert(`Could not update transaction: ${error.message}`)
+      // Rollback on database update failure
+      setTransactions(previousTransactions)
+    }
+  }
+
+  // 3. Computed KPI Metrics
   const settledVolume = useMemo(() => {
     return transactions
       .filter((tx) => tx.status === "PAID")
@@ -187,6 +222,12 @@ export default function PaymentsPage() {
       .reduce((sum, tx) => sum + tx.rawAmount, 0)
   }, [transactions])
 
+  const collectionEfficiency = useMemo(() => {
+    if (transactions.length === 0) return "100%"
+    const paidCount = transactions.filter((t) => t.status === "PAID").length
+    return `${Math.round((paidCount / transactions.length) * 100)}%`
+  }, [transactions])
+
   // Annual goal dynamic percentage calculation (target set to $200,000 baseline)
   const annualGoalTarget = 200000
   const goalPercentage = useMemo(() => {
@@ -195,7 +236,7 @@ export default function PaymentsPage() {
     return Math.min(pct, 100)
   }, [settledVolume])
 
-  // 3. Filtered transactions list based on active tab
+  // 4. Filtered transactions list based on active tab
   const filteredTransactions = useMemo(() => {
     if (activeTab === "ALL") return transactions
     return transactions.filter((tx) => tx.status === activeTab)
@@ -225,7 +266,7 @@ export default function PaymentsPage() {
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`rounded-lg px-5 py-1.5 text-xs font-bold transition-all ${
+                className={`rounded-lg px-5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
                   isActive
                     ? "bg-white text-[#162043] shadow-xs"
                     : "text-[#635e54] hover:text-[#162043]"
@@ -303,13 +344,15 @@ export default function PaymentsPage() {
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Left Column: Transaction Log Table (Spans 2 Cols) */}
         <div className="lg:col-span-2 rounded-2xl border border-[#e7ded2] bg-white shadow-xs overflow-hidden flex flex-col">
-          <div className="p-6 border-b border-[#e7ded2]/60">
-            <h3 className="font-serif text-xl font-normal text-[#162043]">
-              Transaction Log
-            </h3>
-            <p className="text-xs text-[#635e54] mt-0.5">
-              Complete history of incoming wires, cards, and ACH debits
-            </p>
+          <div className="p-6 border-b border-[#e7ded2]/60 flex items-center justify-between">
+            <div>
+              <h3 className="font-serif text-xl font-normal text-[#162043]">
+                Transaction Log
+              </h3>
+              <p className="text-xs text-[#635e54] mt-0.5">
+                Complete history of incoming wires, cards, and ACH debits
+              </p>
+            </div>
           </div>
 
           <div className="overflow-x-auto flex-1">
@@ -326,12 +369,13 @@ export default function PaymentsPage() {
                     <th className="py-3.5 px-6 font-bold">DATE & TIME</th>
                     <th className="py-3.5 px-6 font-bold">AMOUNT</th>
                     <th className="py-3.5 px-6 font-bold">STATUS</th>
+                    <th className="py-3.5 px-6 text-right font-bold">ACTION</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e7ded2]/50 text-[#1b1c1c]">
                   {filteredTransactions.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-stone-500">
+                      <td colSpan={6} className="py-8 text-center text-stone-500">
                         No transactions found for this filter.
                       </td>
                     </tr>
@@ -382,6 +426,24 @@ export default function PaymentsPage() {
                             </span>
                           )}
                         </td>
+
+                        {/* In-line Actions */}
+                        <td className="py-4 px-6 text-right">
+                          {tx.status !== "PAID" ? (
+                            <button
+                              onClick={() => handleMarkAsPaid(tx.id)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors cursor-pointer"
+                              title="Mark as Paid"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>Settle</span>
+                            </button>
+                          ) : (
+                            <span className="text-[10px] text-[#76767f] font-medium">
+                              Cleared
+                            </span>
+                          )}
+                        </td>
                       </tr>
                     ))
                   )}
@@ -405,13 +467,7 @@ export default function PaymentsPage() {
                   Collection Efficiency
                 </span>
                 <span className="font-bold text-emerald-700">
-                  {transactions.length > 0
-                    ? `${Math.round(
-                        (transactions.filter((t) => t.status === "PAID").length /
-                          transactions.length) *
-                          100
-                      )}%`
-                    : "100%"}
+                  {collectionEfficiency}
                 </span>
               </div>
 

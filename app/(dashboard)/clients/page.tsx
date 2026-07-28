@@ -13,17 +13,18 @@ import {
   Loader2,
 } from "lucide-react"
 
-import { createClient } from "@/lib/supabase/client" // Adjust import path as needed
+import { createClient } from "@/lib/supabase/client"
 import { AddClientModal } from "@/components/dashboard/add-client-modal"
 
-// Flexible Client Type supporting Supabase fields
+// Updated Client Interface reflecting contact_person replacing name
 export interface Client {
   id: string | number
-  name: string
+  name?: string
   contact_person?: string
   contactPerson?: string
   email?: string
   phone?: string
+  badge?: string
   category?: string
   lifetimeRevenue?: number | string
   outstanding?: number | string
@@ -68,11 +69,14 @@ export default function ClientsPage() {
   }, [])
 
   // Helper resolvers for field normalization
+  const getClientDisplayName = (client: Client) =>
+    client.contact_person || client.contactPerson || client.name || "Unnamed Client"
+
   const getContactPerson = (client: Client) =>
-    client.contact_person || client.contactPerson || client.name
+    client.contact_person || client.contactPerson || client.name || ""
 
   const getCategory = (client: Client) =>
-    (client.badge || "CORPORATE").toUpperCase()
+    (client.badge || client.category || "CORPORATE").toUpperCase()
 
   // Dynamically calculate revenue or read saved field
   const getLifetimeRevenue = (client: Client): number => {
@@ -109,11 +113,13 @@ export default function ClientsPage() {
       const matchesTab = activeTab === "ALL" || category === activeTab
 
       const query = searchQuery.toLowerCase()
-      const nameMatch = client.name.toLowerCase().includes(query)
-      const contactMatch = getContactPerson(client).toLowerCase().includes(query)
-      const emailMatch = (client.email || "").toLowerCase().includes(query)
+      const displayName = getClientDisplayName(client).toLowerCase()
+      const email = (client.email || "").toLowerCase()
 
-      return matchesTab && (nameMatch || contactMatch || emailMatch)
+      const nameMatch = displayName.includes(query)
+      const emailMatch = email.includes(query)
+
+      return matchesTab && (nameMatch || emailMatch)
     })
   }, [clients, activeTab, searchQuery])
 
@@ -127,11 +133,10 @@ export default function ClientsPage() {
   // CSV Export Handler
   const handleExportCSV = () => {
     if (clients.length === 0) return
-    const headers = ["ID", "Name", "Contact Person", "Email", "Phone", "Category"]
+    const headers = ["ID", "Contact Person / Name", "Email", "Phone", "Category"]
     const rows = filteredClients.map((c) => [
       c.id,
-      `"${c.name}"`,
-      `"${getContactPerson(c)}"`,
+      `"${getClientDisplayName(c)}"`,
       c.email || "",
       c.phone || "",
       getCategory(c),
@@ -244,6 +249,7 @@ export default function ClientsPage() {
             const category = getCategory(client)
             const ltv = getLifetimeRevenue(client)
             const outstanding = getOutstanding(client)
+            const displayName = getClientDisplayName(client)
 
             return (
               <div
@@ -255,10 +261,10 @@ export default function ClientsPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="overflow-hidden">
                       <h3 className="font-serif capitalize text-xl font-normal text-[#162043] truncate">
-                        {client.name}
+                        {displayName}
                       </h3>
                       <p className="text-xs capitalize text-[#635e54] truncate">
-                        {getContactPerson(client)}
+                        {client.contact_person && client.name ? client.contact_person : "Client Partner"}
                       </p>
                     </div>
 

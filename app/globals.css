@@ -130,18 +130,21 @@
 }
 
 @media print {
+  /* Fix layout and force exact color rendering */
   body {
-    background-color: white !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    background: #ffffff !important;
   }
-  /* Hide everything except the invoice container */
-  header,
-  .print\:hidden {
-    display: none !important;
+
+  /* Remove default browser header (date/URL) and footer (page numbers) */
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
   }
-  /* Ensure the invoice container takes up full page cleanly */
-  main {
-    padding: 0 !important;
-    margin: 0 !important;
-    max-width: 100% !important;
+
+  /* Prevent elements like cards or signatures from breaking across pages */
+  .break-inside-avoid {
+    break-inside: avoid;
   }
 }

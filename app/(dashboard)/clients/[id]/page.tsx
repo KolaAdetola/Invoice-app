@@ -236,7 +236,7 @@ export default function ClientDetailPage() {
                   LIFETIME VALUE (LTV)
                 </span>
                 <span className="font-serif text-2xl text-[#162043]">
-                  $
+                  ₦
                   {lifetimeValue.toLocaleString("en-US", {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
@@ -249,7 +249,7 @@ export default function ClientDetailPage() {
                   Outstanding:
                 </span>
                 <span className="text-xs font-bold text-[#c2410c]">
-                  $
+                  ₦
                   {outstandingValue.toLocaleString("en-US", {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
@@ -377,7 +377,7 @@ export default function ClientDetailPage() {
                           {new Date(inv.created_at || inv.date_issued).toLocaleDateString()}
                         </td>
                         <td className="py-4 px-4 font-bold text-[#162043]">
-                          ${Number(inv.amount || inv.total || 0).toFixed(2)}
+                          ₦{Number(inv.amount || inv.total || 0).toFixed(2)}
                         </td>
                         <td className="py-4 px-4">
                           <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
@@ -429,7 +429,7 @@ export default function ClientDetailPage() {
                         </div>
                       </div>
                       <span className="font-bold text-xs text-[#162043]">
-                        +${Number(inv.amount || inv.total || 0).toFixed(2)}
+                        +₦{Number(inv.amount || inv.total || 0).toFixed(2)}
                       </span>
                     </div>
                   ))}

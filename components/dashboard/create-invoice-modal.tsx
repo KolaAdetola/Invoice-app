@@ -109,7 +109,7 @@ export function CreateInvoiceModal({
                 <option value="">Select a client...</option>
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
+                    {c.contact_person}
                   </option>
                 ))}
               </select>

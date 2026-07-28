@@ -2,6 +2,12 @@ import { z } from "zod";
 
 export const signupSchema = z
   .object({
+    organizationName: z
+      .string()
+      .min(1, { message: "Organisation name is required" }),
+    fullName: z
+      .string()
+      .min(1, { message: "Full name is required" }),
     email: z
       .string()
       .min(1, { message: "Email is required" })
@@ -11,18 +17,12 @@ export const signupSchema = z
       .min(8, { message: "Password must be at least 8 characters long" })
       .regex(/[A-Z]/, { message: "Password must contain at least one uppercase letter" })
       .regex(/[0-9]/, { message: "Password must contain at least one number" }),
-    confirmPassword: z
-      .string()
-      .min(1, { message: "Please confirm your password" }),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords do not match",
-    path: ["confirmPassword"],
+    trustWorkstation: z.boolean().default(true),
   });
 
 export type SignupInput = z.infer<typeof signupSchema>;
 
-// --- ADD LOGIN SCHEMA BELOW ---
+// --- LOGIN SCHEMA ---
 
 export const loginSchema = z.object({
   email: z

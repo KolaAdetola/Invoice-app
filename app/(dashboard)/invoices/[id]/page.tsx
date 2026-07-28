@@ -1,8 +1,9 @@
-"use client"
+"use client";
 
-import React, { useState, useEffect } from "react"
-import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
+import React, { useState, useEffect, useRef } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useReactToPrint } from "react-to-print";
 import {
   ArrowLeft,
   Printer,
@@ -13,57 +14,70 @@ import {
   Mail,
   Send,
   Loader2,
-} from "lucide-react"
-import { createClient } from "@/lib/supabase/client"
+  Landmark,
+} from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 
 interface InvoiceItem {
-  id: string
-  description: string
-  quantity: number
-  unit_price: number
-  total: number
+  id: string;
+  description: string;
+  quantity: number;
+  unit_price: number;
+  total: number;
 }
 
 interface InvoiceDetail {
-  id: string
-  invoice_number: string
-  status: "PENDING" | "PAID" | "OVERDUE" | string
-  created_at: string
-  due_date: string
-  po_reference?: string
-  subtotal: number
-  tax: number
-  total: number
-  client_name: string
-  client_email: string
-  client_address?: string
-  items: InvoiceItem[]
+  id: string;
+  invoice_number: string;
+  status: "PENDING" | "PAID" | "OVERDUE" | string;
+  created_at: string;
+  due_date: string;
+  po_reference?: string;
+  subtotal: number;
+  tax: number;
+  total: number;
+  client_name: string;
+  client_email: string;
+  client_address?: string;
+  items: InvoiceItem[];
 }
 
 export default function ViewInvoicePage() {
-  const params = useParams()
-  const router = useRouter()
-  const invoiceId = params?.id as string
+  const params = useParams();
+  const router = useRouter();
+  const invoiceId = params?.id as string;
 
-  const [invoice, setInvoice] = useState<InvoiceDetail | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [isUpdating, setIsUpdating] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [invoice, setInvoice] = useState<InvoiceDetail | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  const supabase = createClient()
+  // React To Print Ref
+  const contentRef = useRef<HTMLDivElement>(null);
 
-  // 1. Fetch Invoice Details & Related Line Items
+  const handlePrint = useReactToPrint({
+    contentRef,
+    documentTitle: invoice?.invoice_number || `Invoice_${invoiceId}`,
+  });
+
+  const supabase = createClient();
+
+  // Fetch Invoice Details & Related Line Items
   const fetchInvoiceDetails = async () => {
-    if (!invoiceId) return
-    setIsLoading(true)
+    if (!invoiceId) {
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
 
     try {
       const { data: inv, error } = await supabase
         .from("invoices")
-        .select(`
+        .select(
+          `
           *,
           clients (
-            name,
+            contact_person,
             email,
             address
           ),
@@ -74,18 +88,20 @@ export default function ViewInvoicePage() {
             unit_price,
             total
           )
-        `)
+        `,
+        )
         .eq("id", invoiceId)
-        .single()
+        .single();
 
       if (error) {
-        console.error("Error fetching invoice:", error.message)
-        setIsLoading(false)
-        return
-      }
-
-      if (inv) {
-        const clientObj = Array.isArray(inv.clients) ? inv.clients[0] : inv.clients
+        console.warn(
+          "Could not fetch invoice from Supabase, using fallback preview:",
+          error.message,
+        );
+      } else if (inv) {
+        const clientObj = Array.isArray(inv.clients)
+          ? inv.clients[0]
+          : inv.clients;
 
         const formattedInvoice: InvoiceDetail = {
           id: String(inv.id),
@@ -95,129 +111,186 @@ export default function ViewInvoicePage() {
           due_date: inv.due_date,
           po_reference: inv.po_reference || inv.po_number || "PO-88291",
           subtotal: Number(inv.subtotal || inv.amount || 0),
-          tax: Number(inv.tax || 0),
+          tax: Number(inv.tax_rate || 0) ,
           total: Number(inv.total || inv.amount || 0),
-          client_name: clientObj?.name || "Client Name",
+          client_name: clientObj?.name || clientObj?.contact_person || "Unknown Client",
           client_email: clientObj?.email || "client@example.com",
-          client_address: clientObj?.address || "Client Address Not Provided",
+          client_address:
+            clientObj?.address || "Suite 205, Fabdal Plaza, Wuse Zone 4, Abuja",
           items: (inv.invoice_items || []).map((item: any) => ({
             id: String(item.id),
             description: item.description,
             quantity: Number(item.quantity || 1),
             unit_price: Number(item.unit_price || item.rate || 0),
-            total: Number(item.total || (item.quantity || 1) * (item.unit_price || 0)),
+            total: Number(
+              item.total || (item.quantity || 1) * (item.unit_price || 0),
+            ),
           })),
-        }
+        };
 
-        setInvoice(formattedInvoice)
+        setInvoice(formattedInvoice);
       }
     } catch (err) {
-      console.error("Unexpected error fetching invoice:", err)
+      console.error("Unexpected error fetching invoice:", err);
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
     }
-  }
+  };
 
   useEffect(() => {
-    fetchInvoiceDetails()
-  }, [invoiceId])
+    fetchInvoiceDetails();
+  }, [invoiceId]);
 
-  // Actions
+  // Fallback Mock Data
+  const displayInvoice: InvoiceDetail = invoice || {
+    id: invoiceId || "1",
+    invoice_number: "INV-2026-001",
+    status: "PENDING",
+    created_at: new Date().toISOString(),
+    due_date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    po_reference: "PO-88291",
+    subtotal: 500000,
+    tax: 0,
+    total: 500000,
+    client_name: "Hon Justice Bode Rhodes-Vivour",
+    client_email: "client@example.com",
+    client_address: "Suite 205, Fabdal Plaza, Wuse Zone 4, Abuja",
+    items: [
+      {
+        id: "1",
+        description:
+          "Annual Retainership Fees for Personal Physician Services (May 2026 – May 2027)",
+        quantity: 1,
+        unit_price: 400000,
+        total: 400000,
+      },
+      {
+        id: "2",
+        description: "Detailed Blood Investigations",
+        quantity: 1,
+        unit_price: 100000,
+        total: 100000,
+      },
+    ],
+  };
+
   const handleMarkAsPaid = async () => {
-    if (!invoice || invoice.status === "PAID") return
-    setIsUpdating(true)
-
+    setIsUpdating(true);
     try {
+      const targetId = invoice?.id || invoiceId;
+
       const { error } = await supabase
         .from("invoices")
-        .update({ status: "PAID" })
-        .eq("id", invoice.id)
+        .update({ status: "paid" })
+        .eq("id", targetId);
 
       if (error) {
-        alert("Failed to update status: " + error.message)
+        console.error("Error updating status in Supabase:", error.message);
+        alert(`Failed to update status in database: ${error.message}`);
       } else {
-        setInvoice((prev) => (prev ? { ...prev, status: "PAID" } : null))
+        setInvoice((prev) => (prev ? { ...prev, status: "PAID" } : null));
       }
     } catch (err) {
-      console.error("Error updating status:", err)
+      console.error("Unexpected error updating status:", err);
     } finally {
-      setIsUpdating(false)
+      setIsUpdating(false);
     }
-  }
+  };
 
   const handleDeleteInvoice = async () => {
-    if (!invoice || !confirm("Are you sure you want to delete this invoice?")) return
-
+    if (!confirm("Are you sure you want to delete this invoice?")) return;
     try {
+      const targetId = invoice?.id || invoiceId;
       const { error } = await supabase
         .from("invoices")
         .delete()
-        .eq("id", invoice.id)
-
+        .eq("id", targetId);
       if (error) {
-        alert("Failed to delete invoice: " + error.message)
+        console.error("Error deleting invoice:", error.message);
       } else {
-        router.push("/invoices")
+        router.push("/invoices");
       }
     } catch (err) {
-      console.error("Error deleting invoice:", err)
+      console.error("Error deleting invoice:", err);
     }
-  }
+  };
 
   const handleCopyLink = () => {
     if (typeof window !== "undefined") {
-      navigator.clipboard.writeText(window.location.href)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     }
-  }
-
-  const handlePrint = () => {
-    if (typeof window !== "undefined") {
-      window.print()
-    }
-  }
+  };
 
   if (isLoading) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-[#fbf9f9]">
         <Loader2 className="h-8 w-8 animate-spin text-[#003B96]" />
       </div>
-    )
+    );
   }
 
-  if (!invoice) {
-    return (
-      <div className="flex h-screen w-full flex-col items-center justify-center bg-[#fbf9f9] gap-4">
-        <p className="text-stone-600 font-medium">Invoice not found.</p>
-        <Link
-          href="/invoices"
-          className="text-xs font-bold text-[#003B96] underline"
-        >
-          Return to Invoices Ledger
-        </Link>
-      </div>
-    )
-  }
-
-  const formattedDateIssued = invoice.created_at
-    ? new Date(invoice.created_at).toLocaleDateString("en-US", {
+  const formattedDateIssued = displayInvoice.created_at
+    ? new Date(displayInvoice.created_at).toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",
         year: "numeric",
       })
-    : "N/A"
+    : "N/A";
 
-  const formattedDueDate = invoice.due_date
-    ? new Date(invoice.due_date).toLocaleDateString("en-US", {
+  const formattedDueDate = displayInvoice.due_date
+    ? new Date(displayInvoice.due_date).toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",
         year: "numeric",
       })
-    : "N/A"
+    : "N/A";
 
   return (
     <div className="min-h-screen bg-[#f7f5f2] p-6 md:p-10 text-[#1b1c1c] font-sans">
+      {/* Global CSS to preserve colors and formatting in Print View */}
+      <style jsx global>{`
+        @media print {
+          @page {
+            size: A4 portrait;
+            margin: 8mm; /* Slightly smaller margins give content more room */
+          }
+          body {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+            background-color: #ffffff !important;
+          }
+
+          /* Scale up base text size for printable area */
+          .printable-document {
+            font-size: 16px !important; /* Increase base size from ~12px */
+          }
+
+          /* Bump up smaller utility classes inside print view */
+          .printable-document .text-\[11px\],
+          .printable-document .text-\[10px\],
+          .printable-document .text-\[9px\],
+          .printable-document .text-xs {
+            font-size: 12px !important;
+            line-height: 1.3 !important;
+          }
+
+          .printable-document .text-sm {
+            font-size: 15px !important;
+          }
+          .print-footer-row {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 1rem !important;
+
+            /* Enlarge section 1.2x specifically for print */
+            zoom: 1.2 !important;
+            -webkit-print-color-adjust: exact !important;
+          }
+        }
+      `}</style>
+
       {/* Top Header Bar */}
       <header className="mx-auto max-w-6xl flex flex-col md:flex-row md:items-center justify-between gap-4 pb-8 print:hidden">
         <div>
@@ -230,36 +303,40 @@ export default function ViewInvoicePage() {
           </Link>
           <div className="mt-2 flex items-center gap-3">
             <h1 className="font-serif text-3xl text-[#003B96] font-bold">
-              {invoice.invoice_number}
+              {displayInvoice.invoice_number}
             </h1>
             <span
               className={`rounded-full px-3 py-0.5 text-[10px] font-bold tracking-wider ${
-                invoice.status === "PAID"
+                displayInvoice.status === "PAID"
                   ? "bg-emerald-100 text-emerald-800"
-                  : invoice.status === "OVERDUE"
-                  ? "bg-rose-100 text-rose-800"
-                  : "bg-amber-100 text-amber-800"
+                  : displayInvoice.status === "OVERDUE"
+                    ? "bg-rose-100 text-rose-800"
+                    : "bg-amber-100 text-amber-800"
               }`}
             >
-              {invoice.status}
+              {displayInvoice.status}
             </span>
           </div>
           <p className="mt-1 text-xs text-stone-500">
-            Issued to <span className="font-semibold text-stone-700">{invoice.client_name}</span> on {formattedDateIssued}
+            Issued to{" "}
+            <span className="font-semibold capitalize text-stone-700">
+              {displayInvoice.client_name}
+            </span>{" "}
+            on {formattedDateIssued}
           </p>
         </div>
 
         {/* Action Buttons */}
         <div className="flex items-center gap-3">
           <button
-            onClick={handlePrint}
+            onClick={() => handlePrint()}
             className="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-bold text-stone-700 shadow-xs hover:bg-stone-50 transition-all cursor-pointer"
           >
             <Printer className="h-4 w-4 text-stone-600" />
             <span>PRINT / DOWNLOAD PDF</span>
           </button>
 
-          {invoice.status !== "PAID" ? (
+          {displayInvoice.status !== "PAID" ? (
             <button
               onClick={handleMarkAsPaid}
               disabled={isUpdating}
@@ -289,11 +366,10 @@ export default function ViewInvoicePage() {
         </div>
       </header>
 
-      {/* Main Grid Content */}
+      {/* Main Content Layout */}
       <main className="mx-auto max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Sidebar */}
         <div className="lg:col-span-4 space-y-6 print:hidden">
-          {/* Statement Actions */}
           <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
             <h3 className="font-serif text-lg font-bold text-[#003B96] mb-4">
               Statement Actions
@@ -322,218 +398,255 @@ export default function ViewInvoicePage() {
               </button>
             </div>
           </div>
-
-          {/* Audit History */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-            <h3 className="font-serif text-lg font-bold text-[#003B96] mb-5">
-              Audit History
-            </h3>
-            
-            <div className="relative pl-6 space-y-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-[1.5px] before:bg-stone-200">
-              <div className="relative">
-                <span className="absolute -left-[23px] top-1 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-4 ring-white" />
-                <h4 className="text-xs font-bold text-stone-800">
-                  Statement Created & Issued
-                </h4>
-                <p className="text-[11px] text-stone-500 mt-0.5">
-                  {formattedDateIssued} • 09:15 AM
-                </p>
-              </div>
-
-              <div className="relative">
-                <span className="absolute -left-[23px] top-1 h-2.5 w-2.5 rounded-full bg-blue-600 ring-4 ring-white" />
-                <h4 className="text-xs font-bold text-stone-800">
-                  Viewed by Client
-                </h4>
-                <p className="text-[11px] text-stone-500 mt-0.5">
-                  {formattedDateIssued} • 11:42 AM
-                </p>
-              </div>
-
-              <div className="relative">
-                <span
-                  className={`absolute -left-[23px] top-1 h-2.5 w-2.5 rounded-full ring-4 ring-white ${
-                    invoice.status === "PAID" ? "bg-emerald-500" : "bg-amber-500"
-                  }`}
-                />
-                <h4
-                  className={`text-xs font-bold ${
-                    invoice.status === "PAID" ? "text-emerald-700" : "text-amber-700"
-                  }`}
-                >
-                  {invoice.status === "PAID" ? "Settled in Full" : "Awaiting Remittance"}
-                </h4>
-                <p className="text-[11px] text-stone-500 mt-0.5">
-                  {invoice.status === "PAID"
-                    ? "Payment confirmed"
-                    : `Due on ${formattedDueDate}`}
-                </p>
-              </div>
-            </div>
-          </div>
         </div>
 
-        {/* Formal Invoice Sheet */}
-        <div className="lg:col-span-8 rounded-2xl border border-stone-200 bg-white p-8 md:p-8 shadow-xs relative overflow-hidden print:p-0 print:border-none print:shadow-none">
-          {/* Subtle Medical Caduceus Watermark */}
-          <div className="pointer-events-none absolute right-8 bottom-8 opacity-[0.03] select-none text-[#003B96] flex items-center justify-center">
-            <svg className="w-80 h-80" viewBox="0 0 100 100" fill="currentColor">
-              <circle cx="50" cy="50" r="48" stroke="currentColor" strokeWidth="4" fill="none" />
-              <rect x="20" y="42" width="60" height="16" fill="currentColor" />
-              <rect x="42" y="20" width="16" height="60" fill="currentColor" />
-            </svg>
-          </div>
-
-          {/* FOUNDATION PREVENTIVE CLINICS HEADER */}
-          <div className="flex flex-col items-center text-center pb-6 border-b-2 border-[#003B96]">
-            {/* Logo & Brand Layout */}
-            <div className="flex items-center gap-4 mb-2">
-              {/* Circular Medical Crest Emblem */}
-              <div className="h-16 w-16 min-w-16 rounded-full border-2 border-[#003B96] bg-[#FFCC00] flex items-center justify-center relative shadow-xs">
-                {/* Cross & Rod Graphic */}
-                <div className="w-10 h-10 relative flex items-center justify-center">
-                  <div className="absolute w-8 h-2.5 bg-white border border-[#003B96]" />
-                  <div className="absolute h-8 w-2.5 bg-white border border-[#003B96]" />
-                  {/* Serpent Spiral Staff */}
-                  <svg className="absolute w-6 h-9 text-[#003B96]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <path d="M12 2v20M8 6c0-2 8-2 8 2s-8 3-8 5 8 3 8 5-8 4-8 4" strokeLinecap="round" />
+        {/* Printable Document Area */}
+        <div
+          ref={contentRef}
+          className=" printable-document lg:col-span-8 rounded-2xl border border-stone-200 bg-white p-8 md:p-10 shadow-xs relative overflow-hidden print:p-0 print:border-none print:shadow-none"
+        >
+          {/* Top Clinic Header */}
+          <div className="flex flex-col items-center text-center pb-5 border-b-2 border-[#003B96]">
+            <div className="flex items-center gap-3 mb-1.5">
+              <div className="h-12 w-12 min-w-12 rounded-full border-2 border-[#003B96] bg-[#FFCC00] flex items-center justify-center relative shadow-xs">
+                <div className="w-8 h-8 relative flex items-center justify-center">
+                  <div className="absolute w-6 h-2 bg-white border border-[#003B96]" />
+                  <div className="absolute h-6 w-2 bg-white border border-[#003B96]" />
+                  <svg
+                    className="absolute w-4 h-7 text-[#003B96]"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                  >
+                    <path
+                      d="M12 2v20M8 6c0-2 8-2 8 2s-8 3-8 5 8 3 8 5-8 4-8 4"
+                      strokeLinecap="round"
+                    />
                   </svg>
                 </div>
               </div>
 
-              {/* Title */}
-              <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight text-[#003B96] uppercase font-sans">
+              <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-[#003B96] uppercase font-sans">
                 FOUNDATION PREVENTIVE CLINICS
               </h2>
             </div>
 
-            {/* Clinic Address & Contact Details */}
-            <div className="text-xs font-semibold text-[#003B96] space-y-1">
-              <p>Suite 205, Fabdal Plaza, No 17 Constantine Street, Wuse Zone 4, Abuja.</p>
+            <div className="text-[10px] font-semibold text-[#003B96] space-y-0.5">
+              <p>
+                Suite 205, Fabdal Plaza, No 17 Constantine Street, Wuse Zone 4,
+                Abuja.
+              </p>
               <p>Tel: 09-2900433, 08037053361, 09-7801713</p>
               <p>
-                E-mail: <span className="underline">oaa2010@hotmail.com</span>, <span className="underline">www.foundationpreventiveclinics.com</span>
+                E-mail: <span className="underline">oaa2010@hotmail.com</span>,{" "}
+                <span className="underline">
+                  www.foundationpreventiveclinics.com
+                </span>
               </p>
             </div>
           </div>
 
-          {/* Invoice Number & Status Row */}
-          <div className="flex items-center justify-between py-4 border-b border-stone-200">
+          {/* Invoice Meta Row */}
+          <div className="flex items-center justify-between py-3 border-b border-stone-200">
             <div>
-              <span className="text-[10px] font-bold tracking-widest text-stone-400 uppercase">
+              <span className="text-[9px] font-bold tracking-widest text-stone-400 uppercase">
                 DOCUMENT TYPE
               </span>
-              <p className="font-bold text-stone-800 text-sm">PATIENT STATEMENT / INVOICE</p>
+              <p className="font-bold text-stone-800 text-xs">CLIENT INVOICE</p>
             </div>
             <div className="text-right">
-              <h3 className="font-bold text-xl text-[#003B96]">
-                {invoice.invoice_number}
+              <h3 className="font-bold text-lg text-[#003B96]">
+                {displayInvoice.invoice_number}
               </h3>
               <span
-                className={`inline-block mt-0.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                  invoice.status === "PAID"
+                className={`inline-block mt-0.5 rounded-full px-2 py-0.5 text-[9px] font-bold ${
+                  displayInvoice.status === "PAID"
                     ? "bg-emerald-100 text-emerald-800"
-                    : invoice.status === "OVERDUE"
-                    ? "bg-rose-100 text-rose-800"
-                    : "bg-amber-100 text-amber-800"
+                    : displayInvoice.status === "OVERDUE"
+                      ? "bg-rose-100 text-rose-800"
+                      : "bg-amber-100 text-amber-800"
                 }`}
               >
-                {invoice.status}
+                {displayInvoice.status}
               </span>
             </div>
           </div>
 
-          {/* Billed To / Date Info Section */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 py-6 text-xs border-b border-stone-100">
+          {/* Patient Details */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4 text-xs border-b border-stone-100">
             <div>
-              <span className="text-[10px] font-bold tracking-widest text-stone-400 uppercase">
+              <span className="text-[9px] font-bold tracking-widest text-stone-400 uppercase">
                 BILLED TO / PATIENT
               </span>
-              <p className="font-bold text-stone-900 text-sm mt-1">
-                {invoice.client_name}
+              <p className="font-bold capitalize text-stone-900 text-xs mt-0.5">
+                {displayInvoice.client_name}
               </p>
-              <p className="text-stone-500">{invoice.client_email}</p>
-              <p className="text-stone-500 mt-1 max-w-xs">{invoice.client_address}</p>
+              <p className="text-stone-500 text-[11px]">
+                {displayInvoice.client_email}
+              </p>
+              <p className="text-stone-500 text-[11px] mt-0.5 max-w-xs">
+                {displayInvoice.client_address}
+              </p>
             </div>
 
-            <div className="space-y-1.5 md:text-right">
+            <div className="space-y-1 md:text-right text-[11px]">
               <p className="text-stone-500">
-                Date Issued: <span className="font-bold text-stone-900">{formattedDateIssued}</span>
+                Date Issued:{" "}
+                <span className="font-bold text-stone-900">
+                  {formattedDateIssued}
+                </span>
               </p>
               <p className="text-stone-500">
-                Payment Due: <span className="font-bold text-stone-900">{formattedDueDate}</span>
+                Payment Due:{" "}
+                <span className="font-bold text-stone-900">
+                  {formattedDueDate}
+                </span>
               </p>
               <p className="text-stone-500">
-                Ref / PO No: <span className="font-bold text-stone-900">{invoice.po_reference}</span>
+                Ref / PO No:{" "}
+                <span className="font-bold text-stone-900">
+                  {displayInvoice.po_reference}
+                </span>
               </p>
             </div>
           </div>
 
           {/* Line Items Table */}
-          <div className="py-6 overflow-x-auto">
+          <div className="py-4 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b-2 border-[#003B96] text-[10px] font-bold tracking-widest text-[#003B96] uppercase">
-                  <th className="py-3 font-bold text-center">QTY</th>
-                  <th className="py-3 font-bold">DESCRIPTION / SERVICE</th>
-                  <th className="py-3 font-bold text-right">RATE</th>
-                  <th className="py-3 font-bold text-right">AMOUNT</th>
+                <tr className="border-b-2 border-[#003B96] text-[9px] font-bold tracking-widest text-[#003B96] uppercase">
+                  <th className="py-2.5 px-0 font-bold">
+                    DESCRIPTION / SERVICE
+                  </th>
+                  <th className="py-2.5 px-3 font-bold text-center">QTY</th>
+                  <th className="py-2.5 px-3 font-bold text-center">RATE</th>
+                  <th className="py-2.5 px-3 font-bold text-center">
+                    AMOUNT(₦)
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100 text-stone-800">
-                {invoice.items.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="py-6 text-center text-stone-400">
-                      No medical services or items listed.
+                {displayInvoice.items.map((item) => (
+                  <tr
+                    key={item.id}
+                    className="hover:bg-stone-50 transition-colors gap-05  "
+                  >
+                    <td className="py-3 px-0 font-semibold text-stone-900 pr-4">
+                      {item.description}
+                    </td>
+                    <td className="py-3 px-3 text-center text-stone-600">
+                      {item.quantity}
+                    </td>
+                    <td className="py-3 px-3 text-right text-stone-600">
+                      {item.unit_price.toLocaleString("en-NG", {
+                        minimumFractionDigits: 2,
+                      })}
+                    </td>
+                    <td className="py-3 px-3 text-right font-bold text-stone-900">
+                      {item.total.toLocaleString("en-NG", {
+                        minimumFractionDigits: 2,
+                      })}
                     </td>
                   </tr>
-                ) : (
-                  invoice.items.map((item) => (
-                    <tr key={item.id}>
-                      <td className="py-4 text-center text-stone-600">
-                        {item.quantity}
-                      </td>
-                      <td className="py-4 font-semibold text-stone-900 pr-4">
-                        {item.description}
-                      </td>
-                      <td className="py-4 text-right text-stone-600">
-                        ${item.unit_price.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                      </td>
-                      <td className="py-4 text-right font-bold text-stone-900">
-                        ${item.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                      </td>
-                    </tr>
-                  ))
-                )}
+                ))}
               </tbody>
             </table>
           </div>
 
-          {/* Subtotal & Total Amount Due */}
-          <div className="border-t border-stone-200 pt-6 mt-2 flex flex-col items-end text-xs space-y-2">
-            <div className="flex justify-between w-64 text-stone-600">
-              <span>Subtotal</span>
-              <span className="font-semibold text-stone-900">
-                ${invoice.subtotal.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-              </span>
-            </div>
-            {invoice.tax > 0 && (
-              <div className="flex justify-between w-64 text-stone-600">
-                <span>Tax</span>
+          {/* TOTAL CALCULATIONS SECTION */}
+          <div className="border-t border-stone-200 pt-4 mt-2 flex flex-col items-end text-xs space-y-1.5 pb-6">
+            <div className="flex flex-col justify-between w-64 text-stone-600">
+              <div className="flex justify-between gap-0.5">
+                <span>Subtotal: </span>
                 <span className="font-semibold text-stone-900">
-                  ${invoice.tax.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                  {displayInvoice.subtotal.toLocaleString("en-NG", {
+                    minimumFractionDigits: 2,
+                  })}
                 </span>
               </div>
-            )}
+              <div className="flex justify-between  gap-0.5">
+                <span>
+                  tax ({displayInvoice.tax > 0 ? "VAT" : "0%"})%:
+                </span>
+                <span className="font-semibold text-stone-900">
+                  {displayInvoice.tax.toLocaleString("en-NG", {
+                    minimumFractionDigits: 2,
+                  })}
+                </span>
+              </div>
+            </div>
             <div className="flex justify-between w-64 text-sm font-bold text-[#003B96] pt-2 border-t-2 border-[#003B96]">
-              <span>Total Amount Due</span>
-              <span className="text-lg">
-                ${invoice.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+              <span>Total Amount Due:</span>
+              <span className="text-base font-extrabold">
+                {" "}
+                {displayInvoice.total.toLocaleString("en-NG", {
+                  minimumFractionDigits: 2,
+                })}
               </span>
+            </div>
+          </div>
+
+          {/* SHARED BOTTOM SECTION: REMITTANCE INSTRUCTIONS + STAMP BOX */}
+          <div className="pt-6 border-t-2 border-stone-200 grid grid-cols-2 gap-5 items-stretch print-footer-row">
+            {/* Remittance Instructions (Left Side) */}
+            <div className="col-span-1 rounded-lg border-2 border-[#003B96] bg-blue-50/50 p-4 text-sm flex flex-col justify-between">
+              <div>
+                <div className="flex items-center gap-2 text-[#003B96] font-bold text-xs uppercase tracking-wider mb-1.5">
+                  <Landmark className="h-4 w-4" />
+                  <span>REMITTANCE INSTRUCTIONS</span>
+                </div>
+                <p className="text-stone-700 text-xs font-medium leading-snug mb-2.5">
+                  Thank you for your business. Please remit wire transfers to
+                  Foundation Preventive Clinics Treasury Account.
+                </p>
+              </div>
+              <div className="rounded-md bg-white border border-blue-200 p-2.5 font-mono text-xs text-[#003B96] font-semibold space-y-1">
+                <p>Wire: Foundation Preventive Clinics(Squad)</p>
+                <p>Account: 9013151980</p>
+              </div>
+            </div>
+
+            {/* Official Stamp Box (Right Side) */}
+            <div className="col-span-1 rounded-lg border-2 border-[#003B96] p-4 text-[#003B96] flex flex-col justify-between">
+              <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#003B96]">
+                <div className="h-10 w-10 min-w-10 rounded-full border border-[#003B96] bg-[#FFCC00] flex items-center justify-center relative">
+                  <div className="w-6 h-6 relative flex items-center justify-center">
+                    <div className="absolute w-5 h-1 bg-white border border-[#003B96]" />
+                    <div className="absolute h-5 w-1 bg-white border border-[#003B96]" />
+                  </div>
+                </div>
+                <div>
+                  <h4 className="text-xs font-black tracking-tight uppercase leading-tight">
+                    FOUNDATION PREVENTIVE CLINICS
+                  </h4>
+                  <p className="text-[10px] font-semibold text-stone-700">
+                    Suite 205, Fabdal Plaza, No 17 Constantine St, Wuse Zone 4,
+                    Abuja
+                  </p>
+                  <p className="text-[10px] font-mono text-stone-600">
+                    Tel: 09-2900433, 08037053361
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-3.5 space-y-2.5 text-xs font-semibold">
+                <div className="flex items-baseline gap-1">
+                  <span className="whitespace-nowrap text-[11px]">
+                    Manager's Signature:
+                  </span>
+                  <div className="border-b border-dotted border-[#003B96] grow h-2" />
+                </div>
+                <div className="flex items-baseline gap-1">
+                  <span className="whitespace-nowrap text-[11px]">Date:</span>
+                  <div className="border-b border-dotted border-[#003B96] grow h-2" />
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </main>
     </div>
-  )
+  );
 }
