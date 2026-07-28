@@ -4,6 +4,7 @@ export interface Client {
   id: string;
   user_id: string;
   name: string;
+  contact_person: string;
   email: string;
   address?: string | null;
   created_at: string;
