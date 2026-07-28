@@ -29,7 +29,7 @@ import {
 import Link from "next/link";
 import { logout } from "@/actions/auth";
 import { usePathname } from "next/navigation";
-import { createClient } from "@/lib/supabase/client"; // Adjust path if needed
+import { createClient } from "@/lib/supabase/client";
 
 // Navigation items configuration
 const navItems = [
@@ -66,7 +66,6 @@ export function AppSidebar() {
       try {
         setLoading(true);
 
-        // 1. Get authenticated user
         const {
           data: { user },
           error: authError,
@@ -74,7 +73,6 @@ export function AppSidebar() {
 
         if (authError || !user) return;
 
-        // 2. Fetch user profile and organization details
         const { data, error } = await supabase
           .from("profiles")
           .select("full_name, role, avatar_url, company_name, company_subtitle")
@@ -94,7 +92,6 @@ export function AppSidebar() {
             avatarUrl: data.avatar_url || user.user_metadata?.avatar_url || null,
           });
         } else {
-          // Fallback using Auth metadata
           const name =
             user.user_metadata?.full_name || user.email?.split("@")[0] || "User Account";
           setProfile((prev) => ({
@@ -113,7 +110,6 @@ export function AppSidebar() {
     loadUserData();
   }, [supabase]);
 
-  // Generate fallback avatar initials
   const initials = profile.fullName
     .split(" ")
     .map((n) => n[0])
@@ -125,7 +121,7 @@ export function AppSidebar() {
 
   return (
     <Sidebar className="border-r border-stone-200 bg-[#FAFAFA] text-stone-800">
-      {/* 1. Header: Logo & Dynamic Branding */}
+      {/* 1. Header */}
       <SidebarHeader className="px-6 py-6 border-b border-stone-200/80">
         <div className="flex items-center gap-3.5">
           <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#162244] text-white shadow-md">
@@ -165,19 +161,18 @@ export function AppSidebar() {
 
                 return (
                   <SidebarMenuItem key={item.title}>
+                    {/* OPTION A INTEGRATED HERE */}
                     <SidebarMenuButton
-                      asChild
                       isActive={isActive}
+                      render={<Link href={item.href} />}
                       className={`h-11 rounded-xl px-3.5 py-2 transition-colors ${
                         isActive
                           ? "bg-[#e7ded2] font-semibold text-[#162244] hover:bg-[#E2DCd3]"
                           : "text-stone-600 hover:bg-stone-200/50 hover:text-stone-900"
                       }`}
                     >
-                      <Link href={item.href} className="flex items-center gap-3 w-full">
-                        <item.icon className="h-5 w-5 stroke-[1.75]" />
-                        <span className="text-sm font-medium">{item.title}</span>
-                      </Link>
+                      <item.icon className="h-5 w-5 stroke-[1.75]" />
+                      <span className="text-sm font-medium">{item.title}</span>
                     </SidebarMenuButton>
 
                     {/* Badge Counter */}
@@ -194,11 +189,10 @@ export function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
 
-      {/* 3. Footer: Dynamic User Profile Card & Logout */}
+      {/* 3. Footer */}
       <SidebarFooter className="p-4 border-t border-stone-200/80">
         <div className="flex items-center justify-between rounded-2xl bg-stone-100/80 p-3 shadow-sm border border-stone-200/60">
           <div className="flex items-center gap-3 overflow-hidden">
-            {/* Dynamic Avatar with Status Indicator */}
             <div className="relative h-10 w-10 shrink-0">
               {loading ? (
                 <div className="flex h-full w-full items-center justify-center rounded-full bg-stone-200">
@@ -218,7 +212,6 @@ export function AppSidebar() {
               <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
             </div>
 
-            {/* Dynamic User Info */}
             <div className="flex flex-col truncate">
               <span className="text-sm font-bold text-stone-900 leading-tight truncate">
                 {profile.fullName}
@@ -229,7 +222,6 @@ export function AppSidebar() {
             </div>
           </div>
 
-          {/* Connected Logout Action */}
           <form action={logout} className="shrink-0">
             <button
               type="submit"

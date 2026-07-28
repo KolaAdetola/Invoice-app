@@ -72,9 +72,6 @@ export default function ClientsPage() {
   const getClientDisplayName = (client: Client) =>
     client.contact_person || client.contactPerson || client.name || "Unnamed Client"
 
-  const getContactPerson = (client: Client) =>
-    client.contact_person || client.contactPerson || client.name || ""
-
   const getCategory = (client: Client) =>
     (client.badge || client.category || "CORPORATE").toUpperCase()
 
