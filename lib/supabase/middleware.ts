@@ -39,7 +39,7 @@ export async function updateSession(request: NextRequest) {
 
   console.log("🔍 [MIDDLEWARE] Path:", request.nextUrl.pathname, "| User:", user ? user.email : "NO USER");
 
-  const isAuthPage = request.nextUrl.pathname.startsWith("/login") || request.nextUrl.pathname.startsWith("/signup");
+  const isAuthPage = request.nextUrl.pathname.startsWith("/login")
   const isDashboardPage = request.nextUrl.pathname.startsWith("/dashboard");
   const isInvoicesPage = request.nextUrl.pathname.startsWith("/invoices");
   const isClientsPage = request.nextUrl.pathname.startsWith("/clients");
