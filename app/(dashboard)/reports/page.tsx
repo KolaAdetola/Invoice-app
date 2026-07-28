@@ -15,32 +15,52 @@ export interface QuarterlySummary {
   rawCollected: number
 }
 
+interface ClientOption {
+  id: string
+  contact_person: string
+}
+
 export default function ReportsPage() {
   const [selectedYear, setSelectedYear] = useState<string>(
     new Date().getFullYear().toString()
   )
+  const [selectedClientId, setSelectedClientId] = useState<string>("ALL")
+  const [clients, setClients] = useState<ClientOption[]>([])
   const [invoices, setInvoices] = useState<any[]>([])
   const [isLoading, setIsLoading] = useState<boolean>(true)
 
   const supabase = createClient()
 
-  // 1. Fetch Invoices from Supabase
+  // 1. Fetch Invoices and Clients from Supabase
   useEffect(() => {
-    async function fetchInvoices() {
+    async function fetchData() {
       setIsLoading(true)
       try {
-        const { data, error } = await supabase
+        // Fetch clients for dropdown filter
+        const { data: clientsData, error: clientsError } = await supabase
+          .from("clients")
+          .select("id, contact_person, email")
+          .order("contact_person", { ascending: true })
+
+        if (clientsError) {
+          console.error("Error fetching clients:", clientsError.message)
+        } else if (clientsData) {
+          setClients(clientsData)
+        }
+
+        // Fetch invoices
+        const { data: invoicesData, error: invoicesError } = await supabase
           .from("invoices")
           .select("*")
           .order("issue_date", { ascending: false })
 
-        if (error) {
-          console.error("Error fetching reports invoices:", error.message)
-        } else if (data) {
-          setInvoices(data)
+        if (invoicesError) {
+          console.error("Error fetching reports invoices:", invoicesError.message)
+        } else if (invoicesData) {
+          setInvoices(invoicesData)
 
           // Set default selected year to latest available year if data exists
-          const years = data
+          const years = invoicesData
             .map((inv) => {
               const d = inv.issue_date || inv.created_at
               return d ? new Date(d).getFullYear().toString() : null
@@ -59,7 +79,7 @@ export default function ReportsPage() {
       }
     }
 
-    fetchInvoices()
+    fetchData()
   }, [])
 
   // 2. Extract Available Years Dynamically
@@ -78,7 +98,7 @@ export default function ReportsPage() {
     return Array.from(yearsSet).sort((a, b) => Number(b) - Number(a))
   }, [invoices])
 
-  // 3. Compute Quarterly Breakdown for Selected Year
+  // 3. Compute Quarterly Breakdown for Selected Year & Client Filter
   const quarterlyData = useMemo(() => {
     const quartersMap: Record<
       number,
@@ -94,6 +114,11 @@ export default function ReportsPage() {
     const currentQuarter = Math.floor(new Date().getMonth() / 3) + 1
 
     invoices.forEach((inv) => {
+      // Apply Client Filter
+      if (selectedClientId !== "ALL" && inv.client_id !== selectedClientId) {
+        return
+      }
+
       const dateVal = inv.issue_date || inv.created_at
       if (!dateVal) return
 
@@ -142,7 +167,7 @@ export default function ReportsPage() {
         rawCollected: collected,
       }
     })
-  }, [invoices, selectedYear])
+  }, [invoices, selectedYear, selectedClientId])
 
   // 4. Compute Top KPI Metrics
   const { grossInvoiced, totalSettled, estimatedTax, netMargin } = useMemo(() => {
@@ -183,7 +208,12 @@ export default function ReportsPage() {
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement("a")
     link.setAttribute("href", encodedUri)
-    link.setAttribute("download", `Financial_Report_${selectedYear}.csv`)
+    link.setAttribute(
+      "download",
+      `Financial_Report_${selectedYear}_${
+        selectedClientId === "ALL" ? "All_Clients" : selectedClientId
+      }.csv`
+    )
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -192,7 +222,7 @@ export default function ReportsPage() {
   return (
     <div className="min-h-screen bg-[#fbf9f9] text-[#1b1c1c] p-8 space-y-6 font-sans">
       {/* 1. Top Header Banner */}
-      <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-[#e7ded2] bg-white p-8 shadow-xs">
+      <section className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between rounded-2xl border border-[#e7ded2] bg-white p-8 shadow-xs">
         <div>
           <span className="text-[10px] font-bold tracking-widest text-[#635e54] uppercase">
             TREASURY REPORTING
@@ -205,7 +235,24 @@ export default function ReportsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Client Selector Dropdown */}
+          <div className="relative">
+            <select
+              value={selectedClientId}
+              onChange={(e) => setSelectedClientId(e.target.value)}
+              className="appearance-none rounded-xl border border-[#e7ded2] bg-[#f0eded]/60 px-4 py-3 pr-10 text-xs font-bold text-[#162043] outline-none transition-colors hover:bg-[#e7ded2]/60 cursor-pointer max-w-[200px] truncate"
+            >
+              <option value="ALL">All Clients</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.contact_person || "Unnamed Client"}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#162043]" />
+          </div>
+
           {/* Fiscal Year Selector Dropdown */}
           <div className="relative">
             <select
@@ -228,7 +275,7 @@ export default function ReportsPage() {
             className="flex items-center gap-2 rounded-xl bg-[#162043] px-6 py-3 text-xs font-bold tracking-wider text-white shadow-sm transition-all hover:bg-[#2c365a] active:scale-[0.99] cursor-pointer"
           >
             <Download className="h-4 w-4" />
-            <span>EXPORT ANNUAL REPORT</span>
+            <span>EXPORT REPORT</span>
           </button>
         </div>
       </section>
