@@ -39,20 +39,32 @@ export default function InvoicesPage() {
   useEffect(() => {
     async function fetchData() {
       setIsLoading(true);
-      const data = await supabase.auth.getUser();
-      const user = data.data.user;
+
       try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+
+        // 🔴 1. Guard against unauthenticated sessions
+        if (!user) {
+          console.warn("No active session found.");
+          setIsLoading(false);
+          return;
+        }
+
+        // 🔴 2. Execute parallel queries with proper `.eq("user_id", user.id)` syntax
         const [invoicesRes, clientsRes] = await Promise.all([
           supabase
             .from("invoices")
-            .select("*, clients(contact_person)") // FIXED: query contact_person instead of name
-            .eq("user_id", user.id) // 👈 CRITICAL: Restrict query to the logged-in user
+            .select("*, clients(contact_person)")
+            .eq("user_id", user.id) // Scoped to current user
             .order("created_at", { ascending: false }),
+
           supabase
             .from("clients")
             .select("*")
-            .eq("user_id", user.id) // 👈 CRITICAL: Restrict query to the logged-in user
-            .order("contact_person", { ascending: true }), // FIXED: order by contact_person
+            .eq("user_id", user.id) // 👈 FIXED: Added the second argument (user.id)
+            .order("contact_person", { ascending: true }),
         ]);
 
         if (invoicesRes.error) {
@@ -72,7 +84,6 @@ export default function InvoicesPage() {
         setIsLoading(false);
       }
     }
-
     fetchData();
   }, []);
 

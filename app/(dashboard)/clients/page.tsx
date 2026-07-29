@@ -1,7 +1,7 @@
-"use client"
+"use client";
 
-import React, { useState, useEffect, useMemo } from "react"
-import Link from "next/link"
+import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import {
   Search,
   Download,
@@ -11,73 +11,85 @@ import {
   ArrowRight,
   Plus,
   Loader2,
-} from "lucide-react"
+} from "lucide-react";
 
-import { createClient } from "@/lib/supabase/client"
-import { AddClientModal } from "@/components/dashboard/add-client-modal"
+import { createClient } from "@/lib/supabase/client";
+import { AddClientModal } from "@/components/dashboard/add-client-modal";
 
 // Updated Client Interface reflecting contact_person replacing name
 export interface Client {
-  id: string | number
-  name?: string
-  contact_person?: string
-  contactPerson?: string
-  email?: string
-  phone?: string
-  badge?: string
-  category?: string
-  lifetimeRevenue?: number | string
-  outstanding?: number | string
-  activeProjects?: number
-  invoices?: Array<{ amount?: number; total?: number; status?: string }>
+  id: string | number;
+  name?: string;
+  contact_person?: string;
+  contactPerson?: string;
+  email?: string;
+  phone?: string;
+  badge?: string;
+  category?: string;
+  lifetimeRevenue?: number | string;
+  outstanding?: number | string;
+  activeProjects?: number;
+  invoices?: Array<{ amount?: number; total?: number; status?: string }>;
 }
 
-type CategoryTab = "ALL" | "VIP" | "PREMIUM" | "CORPORATE" | "NEW" | "LOYAL"
+type CategoryTab = "ALL" | "VIP" | "PREMIUM" | "CORPORATE" | "NEW" | "LOYAL";
 
 export default function ClientsPage() {
-  const [clients, setClients] = useState<Client[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<CategoryTab>("ALL")
-  const [searchQuery, setSearchQuery] = useState("")
-  const [isClientModalOpen, setIsClientModalOpen] = useState(false)
+  const [clients, setClients] = useState<Client[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<CategoryTab>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isClientModalOpen, setIsClientModalOpen] = useState(false);
 
-  const supabase = createClient()
+  const supabase = createClient();
 
   // 1. Fetch Clients from Supabase with relational invoices
   const fetchClients = async () => {
-    setIsLoading(true)
-    const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    setIsLoading(true);
     try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      // 🔴 1. Guard against unauthenticated sessions
+      if (!user) {
+        console.warn("No active session found.");
+        setIsLoading(false);
+        return;
+      }
+
+      // 🔴 2. Pass user.id as the second argument to .eq()
       const { data, error } = await supabase
         .from("clients")
         .select("*")
-        .eq("user_id", user.id) // 👈 CRITICAL: Restrict query to the logged-in user
-        .order("created_at", { ascending: false })
+        .eq("user_id", user.id) // 👈 FIXED: Added user.id
+        .order("created_at", { ascending: false });
 
       if (error) {
-        console.error("Error fetching clients:", error.message)
+        console.error("Error fetching clients:", error.message);
       } else if (data) {
-        setClients(data)
+        setClients(data);
       }
     } catch (err) {
-      console.error("Unexpected error fetching clients:", err)
+      console.error("Unexpected error fetching clients:", err);
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
     }
-  }
+  };
 
   useEffect(() => {
-    fetchClients()
-  }, [])
+    fetchClients();
+  }, []);
 
   // Helper resolvers for field normalization
   const getClientDisplayName = (client: Client) =>
-    client.contact_person || client.contactPerson || client.name || "Unnamed Client"
+    client.contact_person ||
+    client.contactPerson ||
+    client.name ||
+    "Unnamed Client";
 
   const getCategory = (client: Client) =>
-    (client.badge || client.category || "CORPORATE").toUpperCase()
+    (client.badge || client.category || "CORPORATE").toUpperCase();
 
   // Dynamically calculate revenue or read saved field
   const getLifetimeRevenue = (client: Client): number => {
@@ -85,13 +97,13 @@ export default function ClientsPage() {
       return client.invoices
         .filter((inv) =>
           ["PAID", "COMPLETED", "SETTLED"].includes(
-            String(inv.status || "").toUpperCase()
-          )
+            String(inv.status || "").toUpperCase(),
+          ),
         )
-        .reduce((sum, inv) => sum + (Number(inv.amount || inv.total) || 0), 0)
+        .reduce((sum, inv) => sum + (Number(inv.amount || inv.total) || 0), 0);
     }
-    return Number(client.lifetimeRevenue) || 0
-  }
+    return Number(client.lifetimeRevenue) || 0;
+  };
 
   // Dynamically calculate outstanding revenue
   const getOutstanding = (client: Client): number => {
@@ -99,62 +111,68 @@ export default function ClientsPage() {
       return client.invoices
         .filter((inv) =>
           ["PENDING", "UNPAID", "OVERDUE"].includes(
-            String(inv.status || "").toUpperCase()
-          )
+            String(inv.status || "").toUpperCase(),
+          ),
         )
-        .reduce((sum, inv) => sum + (Number(inv.amount || inv.total) || 0), 0)
+        .reduce((sum, inv) => sum + (Number(inv.amount || inv.total) || 0), 0);
     }
-    return Number(client.outstanding) || 0
-  }
+    return Number(client.outstanding) || 0;
+  };
 
   // Dynamic filter
   const filteredClients = useMemo(() => {
     return clients.filter((client) => {
-      const category = getCategory(client)
-      const matchesTab = activeTab === "ALL" || category === activeTab
+      const category = getCategory(client);
+      const matchesTab = activeTab === "ALL" || category === activeTab;
 
-      const query = searchQuery.toLowerCase()
-      const displayName = getClientDisplayName(client).toLowerCase()
-      const email = (client.email || "").toLowerCase()
+      const query = searchQuery.toLowerCase();
+      const displayName = getClientDisplayName(client).toLowerCase();
+      const email = (client.email || "").toLowerCase();
 
-      const nameMatch = displayName.includes(query)
-      const emailMatch = email.includes(query)
+      const nameMatch = displayName.includes(query);
+      const emailMatch = email.includes(query);
 
-      return matchesTab && (nameMatch || emailMatch)
-    })
-  }, [clients, activeTab, searchQuery])
+      return matchesTab && (nameMatch || emailMatch);
+    });
+  }, [clients, activeTab, searchQuery]);
 
   // Average LTV calculation for top banner
   const averageLTV = useMemo(() => {
-    if (clients.length === 0) return 0
-    const total = clients.reduce((acc, c) => acc + getLifetimeRevenue(c), 0)
-    return total / clients.length
-  }, [clients])
+    if (clients.length === 0) return 0;
+    const total = clients.reduce((acc, c) => acc + getLifetimeRevenue(c), 0);
+    return total / clients.length;
+  }, [clients]);
 
   // CSV Export Handler
   const handleExportCSV = () => {
-    if (clients.length === 0) return
-    const headers = ["ID", "Contact Person / Name", "Email", "Phone", "Category"]
+    if (clients.length === 0) return;
+    const headers = [
+      "ID",
+      "Contact Person / Name",
+      "Email",
+      "Phone",
+      "Category",
+    ];
     const rows = filteredClients.map((c) => [
       c.id,
       `"${getClientDisplayName(c)}"`,
       c.email || "",
       c.phone || "",
       getCategory(c),
-    ])
+    ]);
 
     const csvContent =
       "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n")
+      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
 
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement("a")
-    link.setAttribute("href", encodedUri)
-    link.setAttribute("download", `client_directory_${Date.now()}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-  }
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `client_directory_${Date.now()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   return (
     <div className="min-h-screen bg-[#fbf9f9] text-[#1b1c1c] p-8 space-y-6 font-sans">
@@ -207,9 +225,16 @@ export default function ClientsPage() {
         {/* Category Tabs */}
         <div className="inline-flex rounded-xl border border-[#e7ded2] bg-[#f0eded]/60 p-1 overflow-x-auto">
           {(
-            ["ALL", "VIP", "PREMIUM", "CORPORATE", "NEW", "LOYAL"] as CategoryTab[]
+            [
+              "ALL",
+              "VIP",
+              "PREMIUM",
+              "CORPORATE",
+              "NEW",
+              "LOYAL",
+            ] as CategoryTab[]
           ).map((tab) => {
-            const isActive = activeTab === tab
+            const isActive = activeTab === tab;
             return (
               <button
                 key={tab}
@@ -222,7 +247,7 @@ export default function ClientsPage() {
               >
                 {tab}
               </button>
-            )
+            );
           })}
         </div>
 
@@ -247,10 +272,10 @@ export default function ClientsPage() {
       ) : (
         <section className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filteredClients.map((client) => {
-            const category = getCategory(client)
-            const ltv = getLifetimeRevenue(client)
-            const outstanding = getOutstanding(client)
-            const displayName = getClientDisplayName(client)
+            const category = getCategory(client);
+            const ltv = getLifetimeRevenue(client);
+            const outstanding = getOutstanding(client);
+            const displayName = getClientDisplayName(client);
 
             return (
               <div
@@ -265,7 +290,9 @@ export default function ClientsPage() {
                         {displayName}
                       </h3>
                       <p className="text-xs capitalize text-[#635e54] truncate">
-                        {client.contact_person && client.name ? client.contact_person : "Client Partner"}
+                        {client.contact_person && client.name
+                          ? client.contact_person
+                          : "Client Partner"}
                       </p>
                     </div>
 
@@ -353,7 +380,7 @@ export default function ClientsPage() {
                   </Link>
                 </div>
               </div>
-            )
+            );
           })}
 
           {/* 4. Dashed "Onboard New Partner" Action Card */}
@@ -379,9 +406,9 @@ export default function ClientsPage() {
         isOpen={isClientModalOpen}
         onClose={() => setIsClientModalOpen(false)}
         onClientCreated={() => {
-          fetchClients()
+          fetchClients();
         }}
       />
     </div>
-  )
+  );
 }
