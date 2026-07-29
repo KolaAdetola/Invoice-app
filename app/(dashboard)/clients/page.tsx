@@ -46,10 +46,14 @@ export default function ClientsPage() {
   // 1. Fetch Clients from Supabase with relational invoices
   const fetchClients = async () => {
     setIsLoading(true)
+    const {
+    data: { user },
+  } = await supabase.auth.getUser();
     try {
       const { data, error } = await supabase
         .from("clients")
-        .select("*, invoices(*)")
+        .select("*")
+        .eq("user_id", user.id) // 👈 CRITICAL: Restrict query to the logged-in user
         .order("created_at", { ascending: false })
 
       if (error) {

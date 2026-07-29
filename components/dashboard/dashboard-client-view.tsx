@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -37,30 +37,23 @@ export function DashboardClientView({
 }: DashboardClientViewProps) {
   const router = useRouter();
 
-  // Local state for live reactivity when invoices or clients are created/modified
   const [invoices, setInvoices] = useState<any[]>(initialInvoices);
   const [clients, setClients] = useState<any[]>(initialClients);
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
-  // Pagination state
   const [currentPage, setCurrentPage] = useState<number>(1);
   const ITEMS_PER_PAGE = 6;
 
-  // Sync state if server props change (e.g., via Next.js router.refresh())
-  useEffect(() => {
-    setInvoices(initialInvoices);
-  }, [initialInvoices]);
+  const [isClientModalOpen, setIsClientModalOpen] = useState(false);
+  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
 
-  useEffect(() => {
-    setClients(initialClients);
-  }, [initialClients]);
+  useEffect(() => { setInvoices(initialInvoices); }, [initialInvoices]);
+  useEffect(() => { setClients(initialClients); }, [initialClients]);
 
-  // ==========================================
-  // REALTIME WEBSOCKET SUBSCRIPTION
-  // ==========================================
+  // Realtime Subscriptions
   useEffect(() => {
     const supabase = createClient();
 
-    // 1. Subscribe to changes on the INVOICES table
     const invoiceChannel = supabase
       .channel("realtime-invoices")
       .on(
@@ -68,24 +61,22 @@ export function DashboardClientView({
         { event: "*", schema: "public", table: "invoices" },
         (payload) => {
           if (payload.eventType === "INSERT") {
-            setInvoices((prev) => [payload.new, ...prev]);
-            setCurrentPage(1); // Jump to page 1 to highlight new invoice
+            setInvoices((prev) => {
+              if (prev.some((inv) => inv.id === payload.new.id)) return prev;
+              return [payload.new, ...prev];
+            });
+            setCurrentPage(1);
           } else if (payload.eventType === "UPDATE") {
             setInvoices((prev) =>
-              prev.map((inv) =>
-                inv.id === payload.new.id ? payload.new : inv,
-              ),
+              prev.map((inv) => (inv.id === payload.new.id ? payload.new : inv))
             );
           } else if (payload.eventType === "DELETE") {
-            setInvoices((prev) =>
-              prev.filter((inv) => inv.id !== payload.old.id),
-            );
+            setInvoices((prev) => prev.filter((inv) => inv.id !== payload.old.id));
           }
-        },
+        }
       )
       .subscribe();
 
-    // 2. Subscribe to changes on the CLIENTS table
     const clientChannel = supabase
       .channel("realtime-clients")
       .on(
@@ -93,37 +84,29 @@ export function DashboardClientView({
         { event: "*", schema: "public", table: "clients" },
         (payload) => {
           if (payload.eventType === "INSERT") {
-            setClients((prev) => [...prev, payload.new]);
+            setClients((prev) => {
+              if (prev.some((c) => c.id === payload.new.id)) return prev;
+              return [...prev, payload.new];
+            });
           } else if (payload.eventType === "UPDATE") {
             setClients((prev) =>
-              prev.map((cli) =>
-                cli.id === payload.new.id ? payload.new : cli,
-              ),
+              prev.map((cli) => (cli.id === payload.new.id ? payload.new : cli))
             );
           } else if (payload.eventType === "DELETE") {
-            setClients((prev) =>
-              prev.filter((cli) => cli.id !== payload.old.id),
-            );
+            setClients((prev) => prev.filter((cli) => cli.id !== payload.old.id));
           }
-        },
+        }
       )
       .subscribe();
 
-    // 3. Clean up WebSocket connections on unmount
     return () => {
       supabase.removeChannel(invoiceChannel);
       supabase.removeChannel(clientChannel);
     };
   }, []);
 
-  // Modal states
-  const [isClientModalOpen, setIsClientModalOpen] = useState(false);
-  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+  const userName = userEmail ? userEmail.split("@")[0] : "User";
 
-  // Extract user's display name or email prefix
-  const userName = userEmail ? userEmail.split("@")[0] : "Marcus";
-
-  // Helper function to safely format dates
   const formatDate = (dateValue: string | Date | undefined | null) => {
     if (!dateValue) return "N/A";
     const date = new Date(dateValue);
@@ -135,7 +118,6 @@ export function DashboardClientView({
     });
   };
 
-  // Helper function to safely resolve client name
   const getClientName = (row: any) => {
     if (typeof row.client === "string") return row.client;
     if (row.client?.contact_person) return row.client.contact_person;
@@ -143,13 +125,62 @@ export function DashboardClientView({
     if (row.contact_person) return row.contact_person;
     return "Unknown Client";
   };
-  // Helper function to get correct invoice monetary value
+
   const getInvoiceAmount = (row: any): number => {
     const val = row.amount ?? row.total ?? 0;
     return Number(val) || 0;
   };
 
-  // Handler when a new invoice is created from Modal (Optimistic sync fallback)
+  // Filtered dataset
+  const filteredInvoices = useMemo(() => {
+    const query = searchQuery.toLowerCase().trim();
+    if (!query) return invoices;
+
+    return invoices.filter((inv) => {
+      const clientName = getClientName(inv).toLowerCase();
+      const invNumber = String(inv.invoice_number || inv.id).toLowerCase();
+      return clientName.includes(query) || invNumber.includes(query);
+    });
+  }, [invoices, searchQuery]);
+
+  // Dynamic metrics based on active dataset
+  const totalRevenue = useMemo(() => 
+    invoices
+      .filter((inv) => String(inv.status).toUpperCase() === "PAID")
+      .reduce((acc, inv) => acc + getInvoiceAmount(inv), 0),
+    [invoices]
+  );
+
+  const pendingAmount = useMemo(() => 
+    invoices
+      .filter((inv) => String(inv.status).toUpperCase() === "PENDING")
+      .reduce((acc, inv) => acc + getInvoiceAmount(inv), 0),
+    [invoices]
+  );
+
+  const overdueAmount = useMemo(() => 
+    invoices
+      .filter((inv) => String(inv.status).toUpperCase() === "OVERDUE")
+      .reduce((acc, inv) => acc + getInvoiceAmount(inv), 0),
+    [invoices]
+  );
+
+  const pendingCount = invoices.filter(
+    (inv) => String(inv.status).toUpperCase() === "PENDING"
+  ).length;
+
+  const overdueCount = invoices.filter(
+    (inv) => String(inv.status).toUpperCase() === "OVERDUE"
+  ).length;
+
+  // Pagination Logic
+  const totalPages = Math.ceil(filteredInvoices.length / ITEMS_PER_PAGE) || 1;
+  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+  const paginatedInvoices = filteredInvoices.slice(
+    startIndex,
+    startIndex + ITEMS_PER_PAGE
+  );
+
   const handleInvoiceCreated = (newInvoice?: any) => {
     if (newInvoice) {
       setInvoices((prev) => {
@@ -160,22 +191,19 @@ export function DashboardClientView({
     }
   };
 
-  // Handler when an invoice is marked as PAID
   const handleMarkAsPaid = async (
     e: React.MouseEvent,
-    invoiceId: string | number,
+    invoiceId: string | number
   ) => {
-    e.stopPropagation(); // Prevents row navigation
+    e.stopPropagation();
     const previousInvoices = [...invoices];
 
-    // 1. Optimistic UI update
     setInvoices((prev) =>
       prev.map((inv) =>
-        inv.id === invoiceId ? { ...inv, status: "PAID" } : inv,
-      ),
+        inv.id === invoiceId ? { ...inv, status: "PAID" } : inv
+      )
     );
 
-    // 2. Persist update in Supabase
     try {
       const supabase = createClient();
       const { error } = await supabase
@@ -185,7 +213,6 @@ export function DashboardClientView({
 
       if (error) {
         console.error("Failed to update status in Supabase:", error.message);
-        alert(`Failed to update status: ${error.message}`);
         setInvoices(previousInvoices);
       }
     } catch (err) {
@@ -194,25 +221,24 @@ export function DashboardClientView({
     }
   };
 
-  // Handler when an invoice is deleted
   const handleDeleteInvoice = async (
     e: React.MouseEvent,
-    invoiceId: string | number,
+    invoiceId: string | number
   ) => {
-    e.stopPropagation(); // Prevents row navigation
+    e.stopPropagation();
     if (!confirm("Are you sure you want to delete this invoice?")) return;
 
     const previousInvoices = [...invoices];
 
-    // 1. Optimistic UI removal
-    setInvoices((prev) => prev.filter((inv) => inv.id !== invoiceId));
+    setInvoices((prev) => {
+      const updated = prev.filter((inv) => inv.id !== invoiceId);
+      const newTotalPages = Math.ceil(updated.length / ITEMS_PER_PAGE) || 1;
+      if (currentPage > newTotalPages) {
+        setCurrentPage(newTotalPages);
+      }
+      return updated;
+    });
 
-    // Reset pagination if current page becomes empty
-    if (paginatedInvoices.length === 1 && currentPage > 1) {
-      setCurrentPage((prev) => prev - 1);
-    }
-
-    // 2. Delete row from Supabase
     try {
       const supabase = createClient();
       const { error } = await supabase
@@ -222,7 +248,6 @@ export function DashboardClientView({
 
       if (error) {
         console.error("Failed to delete invoice in Supabase:", error.message);
-        alert(`Failed to delete invoice: ${error.message}`);
         setInvoices(previousInvoices);
       }
     } catch (err) {
@@ -235,38 +260,8 @@ export function DashboardClientView({
     router.push(`/invoices/${id}`);
   };
 
-  // Dynamic metric calculations
-  const totalRevenue = invoices
-    .filter((inv) => String(inv.status).toUpperCase() === "PAID")
-    .reduce((acc, inv) => acc + getInvoiceAmount(inv), 0);
-
-  const pendingAmount = invoices
-    .filter((inv) => String(inv.status).toUpperCase() === "PENDING")
-    .reduce((acc, inv) => acc + getInvoiceAmount(inv), 0);
-
-  const overdueAmount = invoices
-    .filter((inv) => String(inv.status).toUpperCase() === "OVERDUE")
-    .reduce((acc, inv) => acc + getInvoiceAmount(inv), 0);
-
-  const pendingCount = invoices.filter(
-    (inv) => String(inv.status).toUpperCase() === "PENDING",
-  ).length;
-
-  const overdueCount = invoices.filter(
-    (inv) => String(inv.status).toUpperCase() === "OVERDUE",
-  ).length;
-
-  // Pagination Logic
-  const totalPages = Math.ceil(invoices.length / ITEMS_PER_PAGE) || 1;
-  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-  const paginatedInvoices = invoices.slice(
-    startIndex,
-    startIndex + ITEMS_PER_PAGE,
-  );
-
   return (
     <div className="min-h-screen bg-[#fbf9f9] w-full text-[#1b1c1c] font-sans">
-      {/* 1. Top Bar / Header */}
       <header className="sticky top-0 z-20 flex h-20 items-center justify-between border-b border-[#e7ded2]/60 bg-[#fbf9f9]/80 px-8 backdrop-blur-md">
         <div>
           <div className="flex items-center gap-2 text-[11px] font-semibold tracking-wider text-[#635e54] uppercase">
@@ -279,13 +274,17 @@ export function DashboardClientView({
           </h1>
         </div>
 
-        {/* Search & Actions */}
         <div className="flex items-center gap-4">
           <div className="relative w-80">
             <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#76767f]" />
             <input
               type="text"
-              placeholder="Search invoices, clients, or statements..."
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1); // Reset to page 1 on search
+              }}
+              placeholder="Search invoices or clients..."
               className="w-full rounded-xl border border-[#e7ded2] bg-[#f0eded]/50 py-2.5 pl-10 pr-4 text-xs font-medium text-[#1b1c1c] placeholder-[#76767f] outline-none transition-all focus:border-[#162043] focus:bg-white"
             />
           </div>
@@ -305,9 +304,7 @@ export function DashboardClientView({
         </div>
       </header>
 
-      {/* 2. Main Content Area */}
       <main className="p-8 space-y-6">
-        {/* Welcome Banner */}
         <section className="flex items-center justify-between rounded-2xl border border-[#e7ded2] bg-white p-8 shadow-xs">
           <div>
             <span className="text-[10px] font-bold tracking-widest text-[#635e54] uppercase">
@@ -347,9 +344,7 @@ export function DashboardClientView({
           </div>
         </section>
 
-        {/* Metric Cards Grid */}
         <section className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
-          {/* Card 1: Net Revenue */}
           <div className="flex flex-col justify-between rounded-2xl border border-[#e7ded2] bg-white p-6 shadow-xs">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold tracking-widest text-[#635e54] uppercase">
@@ -378,7 +373,6 @@ export function DashboardClientView({
             </div>
           </div>
 
-          {/* Card 2: Outstanding */}
           <div className="flex flex-col justify-between rounded-2xl border border-[#e7ded2] bg-white p-6 shadow-xs">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold tracking-widest text-[#635e54] uppercase">
@@ -407,7 +401,6 @@ export function DashboardClientView({
             </div>
           </div>
 
-          {/* Card 3: Clients */}
           <div className="flex flex-col justify-between rounded-2xl border border-[#e7ded2] bg-white p-6 shadow-xs">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold tracking-widest text-[#635e54] uppercase">
@@ -432,7 +425,6 @@ export function DashboardClientView({
             </div>
           </div>
 
-          {/* Card 4: High Priority */}
           <div className="flex flex-col justify-between rounded-2xl border border-[#e7ded2] bg-white p-6 shadow-xs">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold tracking-widest text-[#635e54] uppercase">
@@ -462,7 +454,6 @@ export function DashboardClientView({
           </div>
         </section>
 
-        {/* 3. Recent Statements Table Section */}
         <section className="rounded-2xl border border-[#e7ded2] bg-white p-6 shadow-xs">
           <div className="flex items-center justify-between pb-6">
             <div>
@@ -500,7 +491,9 @@ export function DashboardClientView({
                 {paginatedInvoices.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-stone-500">
-                      No invoices found. Create one to get started!
+                      {searchQuery
+                        ? "No matching invoices found."
+                        : "No invoices found. Create one to get started!"}
                     </td>
                   </tr>
                 ) : (
@@ -591,8 +584,7 @@ export function DashboardClientView({
             </table>
           </div>
 
-          {/* Pagination Controls */}
-          {invoices.length > 0 && (
+          {filteredInvoices.length > 0 && (
             <div className="mt-6 flex items-center justify-between border-t border-[#e7ded2]/60 pt-4 text-xs">
               <span className="text-[#635e54]">
                 Showing{" "}
@@ -601,11 +593,11 @@ export function DashboardClientView({
                 </span>{" "}
                 to{" "}
                 <span className="font-bold text-[#162043]">
-                  {Math.min(startIndex + ITEMS_PER_PAGE, invoices.length)}
+                  {Math.min(startIndex + ITEMS_PER_PAGE, filteredInvoices.length)}
                 </span>{" "}
                 of{" "}
                 <span className="font-bold text-[#162043]">
-                  {invoices.length}
+                  {filteredInvoices.length}
                 </span>{" "}
                 invoices
               </span>
@@ -647,7 +639,6 @@ export function DashboardClientView({
         </section>
       </main>
 
-      {/* Modal Overlays */}
       <AddClientModal
         isOpen={isClientModalOpen}
         onClose={() => setIsClientModalOpen(false)}

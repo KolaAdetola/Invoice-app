@@ -7,7 +7,9 @@ import { Invoice } from "@/types/database";
 
 export async function getInvoices(): Promise<Invoice[]> {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   if (!user) return [];
 
@@ -18,6 +20,7 @@ export async function getInvoices(): Promise<Invoice[]> {
       clients (*),
       invoice_items (*)
     `)
+    .eq("user_id", user.id) // Correctly scoped to the logged-in user
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -30,7 +33,9 @@ export async function getInvoices(): Promise<Invoice[]> {
 
 export async function createInvoiceAction(input: InvoiceInput) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   if (!user) {
     return { error: "Unauthorized" };
@@ -43,6 +48,18 @@ export async function createInvoiceAction(input: InvoiceInput) {
 
   const { items, ...invoiceData } = validation.data;
 
+  // 1. SECURITY CHECK: Ensure the selected client belongs to the logged-in user
+  const { data: client, error: clientError } = await supabase
+    .from("clients")
+    .select("id")
+    .eq("id", invoiceData.client_id)
+    .eq("user_id", user.id)
+    .single();
+
+  if (clientError || !client) {
+    return { error: "Invalid client or client does not belong to your account." };
+  }
+
   // Calculate Subtotal & Total
   const subtotal = items.reduce(
     (sum, item) => sum + item.quantity * item.unit_price,
@@ -51,7 +68,7 @@ export async function createInvoiceAction(input: InvoiceInput) {
   const taxAmount = (subtotal * invoiceData.tax_rate) / 100;
   const total = subtotal + taxAmount;
 
-  // 1. Insert Invoice
+  // 2. Insert Invoice
   const { data: invoice, error: invoiceError } = await supabase
     .from("invoices")
     .insert({
@@ -73,9 +90,10 @@ export async function createInvoiceAction(input: InvoiceInput) {
     return { error: invoiceError?.message || "Failed to create invoice" };
   }
 
-  // 2. Insert Invoice Line Items
+  // 3. Insert Invoice Line Items (with user_id attached)
   const lineItems = items.map((item) => ({
     invoice_id: invoice.id,
+    user_id: user.id, // Explicitly attach user_id for RLS compliance
     description: item.description,
     quantity: item.quantity,
     unit_price: item.unit_price,
@@ -87,6 +105,8 @@ export async function createInvoiceAction(input: InvoiceInput) {
     .insert(lineItems);
 
   if (itemsError) {
+    // Clean up orphan invoice record if items fail to insert
+    await supabase.from("invoices").delete().eq("id", invoice.id);
     return { error: itemsError.message };
   }
 

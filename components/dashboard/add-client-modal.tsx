@@ -144,7 +144,9 @@ export function AddClientModal({
               className="w-full rounded-xl border border-[#e7ded2] bg-[#f0eded]/50 px-4 py-3 text-xs font-medium text-[#1b1c1c] outline-none transition-all focus:border-[#162043] focus:bg-white"
             >
               <option value="NEW">NEW</option>
-              <option value="ACTIVE">ACTIVE</option>
+              <option value="LOYAL">LOYAL</option>
+              <option value="CORPORATE">CORPORATE</option>
+              <option value="PREMIUM">PREMIUM</option>
               <option value="VIP">VIP</option>
             </select>
           </div>

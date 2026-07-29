@@ -7,13 +7,17 @@ import { Client } from "@/types/database";
 
 export async function getClients(): Promise<Client[]> {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
+  // 🔴 CRITICAL: Never return data if there is no authenticated session
   if (!user) return [];
 
   const { data, error } = await supabase
     .from("clients")
     .select("*")
+    .eq("user_id", user.id) // 👈 CRITICAL: Restrict query to the logged-in user
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -26,7 +30,9 @@ export async function getClients(): Promise<Client[]> {
 
 export async function createClientAction(input: ClientInput) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   if (!user) {
     return { error: "Unauthorized" };

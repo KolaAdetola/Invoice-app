@@ -39,15 +39,19 @@ export default function InvoicesPage() {
   useEffect(() => {
     async function fetchData() {
       setIsLoading(true);
+      const data = await supabase.auth.getUser();
+      const user = data.data.user;
       try {
         const [invoicesRes, clientsRes] = await Promise.all([
           supabase
             .from("invoices")
             .select("*, clients(contact_person)") // FIXED: query contact_person instead of name
+            .eq("user_id", user.id) // 👈 CRITICAL: Restrict query to the logged-in user
             .order("created_at", { ascending: false }),
           supabase
             .from("clients")
             .select("*")
+            .eq("user_id", user.id) // 👈 CRITICAL: Restrict query to the logged-in user
             .order("contact_person", { ascending: true }), // FIXED: order by contact_person
         ]);
 
