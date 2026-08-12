@@ -111,12 +111,14 @@ export default function ViewInvoicePage() {
           due_date: inv.due_date,
           po_reference: inv.po_reference || inv.po_number || "PO-88291",
           subtotal: Number(inv.subtotal || inv.amount || 0),
-          tax: Number(inv.tax_rate || 0) ,
+          tax: Number(inv.tax_rate || 0),
           total: Number(inv.total || inv.amount || 0),
-          client_name: clientObj?.name || clientObj?.contact_person || "Unknown Client",
+          client_name:
+            clientObj?.name || clientObj?.contact_person || "Unknown Client",
           client_email: clientObj?.email || "client@example.com",
           client_address:
-            clientObj?.address || "Suite 205, Fabdal Plaza, Wuse Zone 4, Abuja",
+            clientObj?.address ||
+            "Suite 205, Fabdal Plaza, Wuse Zone 4, Abuja",
           items: (inv.invoice_items || []).map((item: any) => ({
             id: String(item.id),
             description: item.description,
@@ -254,7 +256,7 @@ export default function ViewInvoicePage() {
         @media print {
           @page {
             size: A4 portrait;
-            margin: 8mm; /* Slightly smaller margins give content more room */
+            margin: 8mm;
           }
           body {
             -webkit-print-color-adjust: exact !important;
@@ -262,12 +264,10 @@ export default function ViewInvoicePage() {
             background-color: #ffffff !important;
           }
 
-          /* Scale up base text size for printable area */
           .printable-document {
-            font-size: 16px !important; /* Increase base size from ~12px */
+            font-size: 16px !important;
           }
 
-          /* Bump up smaller utility classes inside print view */
           .printable-document .text-\[11px\],
           .printable-document .text-\[10px\],
           .printable-document .text-\[9px\],
@@ -283,8 +283,6 @@ export default function ViewInvoicePage() {
             display: grid !important;
             grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
             gap: 1rem !important;
-
-            /* Enlarge section 1.2x specifically for print */
             zoom: 1.2 !important;
             -webkit-print-color-adjust: exact !important;
           }
@@ -403,7 +401,7 @@ export default function ViewInvoicePage() {
         {/* Printable Document Area */}
         <div
           ref={contentRef}
-          className=" printable-document lg:col-span-8 rounded-2xl border border-stone-200 bg-white p-8 md:p-10 shadow-xs relative overflow-hidden print:p-0 print:border-none print:shadow-none"
+          className="printable-document lg:col-span-8 rounded-2xl border border-stone-200 bg-white p-8 md:p-10 shadow-xs relative overflow-hidden print:p-0 print:border-none print:shadow-none"
         >
           {/* Top Clinic Header */}
           <div className="flex flex-col items-center text-center pb-5 border-b-2 border-[#003B96]">
@@ -531,7 +529,7 @@ export default function ViewInvoicePage() {
                 {displayInvoice.items.map((item) => (
                   <tr
                     key={item.id}
-                    className="hover:bg-stone-50 transition-colors gap-05  "
+                    className="hover:bg-stone-50 transition-colors gap-05"
                   >
                     <td className="py-3 px-0 font-semibold text-stone-900 pr-4">
                       {item.description}
@@ -566,7 +564,7 @@ export default function ViewInvoicePage() {
                   })}
                 </span>
               </div>
-              <div className="flex justify-between  gap-0.5">
+              <div className="flex justify-between gap-0.5">
                 <span>
                   tax ({displayInvoice.tax > 0 ? "VAT" : "0%"})%:
                 </span>
@@ -603,13 +601,14 @@ export default function ViewInvoicePage() {
                 </p>
               </div>
               <div className="rounded-md bg-white border border-blue-200 p-2.5 font-mono text-xs text-[#003B96] font-semibold space-y-1">
-                <p>Wire: Foundation Preventive Clinics(Squad)</p>
-                <p>Account: 9013151980</p>
+                <p className=" ">Wire: SQUAD FOUNDATION PREVENTIVE CLINICS</p>
+                <p className=" ">Bank:<span className="font-bold text-black">GUARANTY TRUST BANK</span></p>
+                <p className="text-sm ">Account: 9013151980</p>
               </div>
             </div>
 
             {/* Official Stamp Box (Right Side) */}
-            <div className="col-span-1 rounded-lg border-2 border-[#003B96] p-4 text-[#003B96] flex flex-col justify-between">
+            <div className="col-span-1 rounded-lg border-2 border-[#003B96] p-4 text-[#003B96] flex flex-col justify-between relative">
               <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#003B96]">
                 <div className="h-10 w-10 min-w-10 rounded-full border border-[#003B96] bg-[#FFCC00] flex items-center justify-center relative">
                   <div className="w-6 h-6 relative flex items-center justify-center">
@@ -631,15 +630,71 @@ export default function ViewInvoicePage() {
                 </div>
               </div>
 
-              <div className="pt-3.5 space-y-2.5 text-xs font-semibold">
-                <div className="flex items-baseline gap-1">
-                  <span className="whitespace-nowrap text-[11px]">
-                    Manager's Signature:
-                  </span>
-                  <div className="border-b border-dotted border-[#003B96] grow h-2" />
+              <div className="pt-2 space-y-2 text-xs font-semibold">
+                <div className="flex flex-col relative">
+                  <div className="flex items-baseline justify-between z-10">
+                    <span className="whitespace-nowrap text-[11px]">
+                      Manager's Signature:
+                    </span>
+                    {/* Hand-drawn Signature Overlay */}
+                    <div className="relative flex-1 ml-2">
+                      <svg
+                        viewBox="0 0 350 120"
+                        className="h-10 -mb-3.5 -mt-2 w-auto pointer-events-none filter drop-shadow-xs"
+                        style={{ overflow: "visible" }}
+                      >
+                        <g
+                          fill="none"
+                          stroke="#111827"
+                          strokeWidth="3.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          {/* Letter O */}
+                          <path d="M 30 55 C 20 25, 45 15, 55 40 C 62 60, 42 80, 25 70 C 15 62, 20 40, 35 30 C 45 25, 52 35, 48 45" />
+                          <circle cx="58" cy="68" r="2" fill="#111827" />
+
+                          {/* Letter A */}
+                          <path d="M 75 65 L 90 28 L 105 68" />
+                          <path d="M 68 50 L 110 48" />
+                          <circle cx="112" cy="68" r="2" fill="#111827" />
+
+                          {/* Letter A (Second Big) */}
+                          <path d="M 160 22 L 130 75" />
+                          <path d="M 152 28 L 180 78" />
+                          <path d="M 125 52 L 182 48" />
+
+                          {/* Letter d */}
+                          <path d="M 188 65 C 180 50, 195 40, 202 52 C 208 62, 198 75, 188 68 C 182 64, 186 52, 198 48" />
+                          <path d="M 202 26 L 202 70 C 202 72, 205 75, 212 68" />
+
+                          {/* Letter e */}
+                          <path d="M 212 62 C 222 58, 224 48, 216 48 C 208 48, 208 68, 222 66" />
+
+                          {/* Letter t */}
+                          <path d="M 235 32 L 232 68 C 232 72, 236 74, 240 70" />
+                          <path d="M 226 46 L 244 44" />
+
+                          {/* Letter o */}
+                          <path d="M 248 58 C 244 48, 256 44, 260 54 C 264 64, 252 72, 246 64 C 244 60, 250 50, 258 52" />
+
+                          {/* Letter l */}
+                          <path d="M 268 28 L 266 68 C 266 72, 270 74, 274 68" />
+
+                          {/* Letter a & Swash tail */}
+                          <path d="M 280 62 C 276 50, 288 46, 292 54 C 296 62, 288 72, 280 66 C 278 62, 284 52, 292 52 L 292 68 C 292 72, 305 62, 345 52" />
+                        </g>
+                      </svg>
+                    </div>
+                  </div>
+                  <div className="border-b border-dotted border-[#003B96] w-full h-1" />
                 </div>
+
                 <div className="flex items-baseline gap-1">
                   <span className="whitespace-nowrap text-[11px]">Date:</span>
+                  <span className="text-[11px] font-bold text-stone-800 ml-1">
+                    {formattedDateIssued}
+                  </span>
                   <div className="border-b border-dotted border-[#003B96] grow h-2" />
                 </div>
               </div>

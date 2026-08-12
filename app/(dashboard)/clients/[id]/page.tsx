@@ -73,7 +73,7 @@ export default function ClientDetailPage() {
   // Normalized Field Helpers
   const clientName = client?.name || "Client Profile"
   const contactPerson = client?.contact_person || client?.contactPerson || clientName
-  const category = (client?.category || "VIP").toUpperCase()
+  const category = client?.badge
   const createdDate = client?.created_at
     ? new Date(client.created_at).toLocaleDateString("en-US", {
         month: "short",

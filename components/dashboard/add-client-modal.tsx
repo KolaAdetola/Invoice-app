@@ -160,7 +160,7 @@ export function AddClientModal({
               <input
                 type="email"
                 name="email"
-                required
+                // required
                 value={formData.email}
                 onChange={handleChange}
                 placeholder="j.vancouver@arch.com"
