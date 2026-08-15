@@ -12,6 +12,7 @@ import {
   Settings,
   LogOut,
   Loader2,
+  Building2,
 } from "lucide-react";
 
 import {
@@ -38,6 +39,7 @@ const navItems = [
   { title: "Clients", icon: Users, badge: "6", href: "/clients" },
   { title: "Payments", icon: CreditCard, href: "/payments" },
   { title: "Templates", icon: Shuffle, href: "/templates" },
+  { title: "Business Profile", icon: Building2, href: "/business-profile" },
   { title: "Reports", icon: BarChart2, href: "/reports" },
   { title: "Settings", icon: Settings, href: "/settings" },
 ];
