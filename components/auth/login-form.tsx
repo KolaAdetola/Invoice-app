@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
@@ -38,8 +39,9 @@ export function LoginForm() {
     }
 
     if (result?.success) {
-      console.log("📱 [CLIENT] Login success! Performing full page redirect to /dashboard");
-      window.location.href = "/dashboard";
+      const destination = result.redirectTo || "/dashboard";
+      console.log("📱 [CLIENT] Login success! Performing full page redirect to:", destination);
+      window.location.href = destination;
     }
   }
 
@@ -185,6 +187,13 @@ export function LoginForm() {
                   </>
                 )}
               </button>
+
+              <p className="pt-2 text-center text-xs text-[#635e54]">
+                New here?{" "}
+                <Link href="/signup" className="font-semibold text-[#162043] hover:underline">
+                  Create your account
+                </Link>
+              </p>
             </form>
           </div>
         </div>

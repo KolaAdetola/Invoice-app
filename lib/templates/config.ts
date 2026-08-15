@@ -159,3 +159,39 @@ export const TEMPLATE_PRESETS: TemplatePreset[] = [
     },
   },
 ];
+
+export function mergeInvoiceTemplateConfig(
+  base: Partial<InvoiceTemplateConfig> = {},
+  override: Partial<InvoiceTemplateConfig> = {}
+): InvoiceTemplateConfig {
+  return {
+    ...DEFAULT_TEMPLATE_CONFIG,
+    ...base,
+    ...override,
+    colors: {
+      ...DEFAULT_TEMPLATE_CONFIG.colors,
+      ...(base.colors ?? {}),
+      ...(override.colors ?? {}),
+    },
+    typography: {
+      ...DEFAULT_TEMPLATE_CONFIG.typography,
+      ...(base.typography ?? {}),
+      ...(override.typography ?? {}),
+    },
+    header: {
+      ...DEFAULT_TEMPLATE_CONFIG.header,
+      ...(base.header ?? {}),
+      ...(override.header ?? {}),
+    },
+    sections: {
+      ...DEFAULT_TEMPLATE_CONFIG.sections,
+      ...(base.sections ?? {}),
+      ...(override.sections ?? {}),
+    },
+    footer: {
+      ...DEFAULT_TEMPLATE_CONFIG.footer,
+      ...(base.footer ?? {}),
+      ...(override.footer ?? {}),
+    },
+  };
+}

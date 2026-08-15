@@ -80,7 +80,8 @@ export default function ViewInvoicePage() {
       if (businessResult.profile) {
         setBusiness({
           business_name: businessResult.profile.business_name,
-          logo_url: businessResult.profile.logo_url ?? null,
+          logo_url: businessResult.profile.logo_signed_url ?? null,
+          signature_url: businessResult.profile.signature_signed_url ?? null,
           address: businessResult.profile.address ?? null,
           phone: businessResult.profile.phone ?? null,
           email: businessResult.profile.email ?? null,
@@ -91,6 +92,7 @@ export default function ViewInvoicePage() {
         setBusiness({
           business_name: "Business Name",
           logo_url: null,
+          signature_url: null,
           address: null,
           phone: null,
           email: null,

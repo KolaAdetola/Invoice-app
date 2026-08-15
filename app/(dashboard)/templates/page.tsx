@@ -18,8 +18,10 @@ import {
   setDefaultTemplateAction,
   type UserTemplate,
 } from "@/actions/templates"
+import { getBusinessProfileAction } from "@/actions/business-profile"
+import type { InvoiceTemplateBusiness } from "@/components/invoices/invoice-template"
 
-const sampleBusiness = {
+const sampleBusiness: InvoiceTemplateBusiness = {
   business_name: "Northstar Studio",
   address: "24 Harbour Avenue, Lagos, Nigeria",
   phone: "+234 803 000 2024",
@@ -27,6 +29,7 @@ const sampleBusiness = {
   website: "www.northstarstudio.com",
   payment_details: "GTBank • 0123456789 • Northstar Studio",
   logo_url: null,
+  signature_url: null,
 }
 
 const sampleInvoice = {
@@ -107,6 +110,7 @@ export default function TemplatesPage() {
   const [isSettingDefault, setIsSettingDefault] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+  const [previewBusiness, setPreviewBusiness] = useState<InvoiceTemplateBusiness>(sampleBusiness)
 
   const selectedPreset = useMemo(() => getPresetById(selectedPresetId), [selectedPresetId])
 
@@ -162,6 +166,24 @@ export default function TemplatesPage() {
   useEffect(() => {
     loadTemplates()
   }, [loadTemplates])
+
+  useEffect(() => {
+    async function loadBusinessProfile() {
+      const result = await getBusinessProfileAction()
+      if (!result.profile) return
+      setPreviewBusiness({
+        business_name: result.profile.business_name || sampleBusiness.business_name,
+        address: result.profile.address ?? null,
+        phone: result.profile.phone ?? null,
+        email: result.profile.email ?? null,
+        website: result.profile.website ?? null,
+        payment_details: result.profile.payment_details ?? null,
+        logo_url: result.profile.logo_signed_url ?? null,
+        signature_url: result.profile.signature_signed_url ?? null,
+      })
+    }
+    loadBusinessProfile()
+  }, [])
 
   const updateConfig = <K extends keyof InvoiceTemplateConfig>(section: K, value: Partial<InvoiceTemplateConfig[K]>) => {
     setConfig((previous) => ({
@@ -656,7 +678,7 @@ export default function TemplatesPage() {
             <div className="rounded-2xl border border-[#e7ded2] bg-[#fbf9f9] p-4">
               <InvoiceTemplate
                 invoice={sampleInvoice}
-                business={sampleBusiness}
+                business={previewBusiness}
                 config={config}
               />
             </div>

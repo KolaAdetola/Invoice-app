@@ -39,15 +39,28 @@ export async function updateSession(request: NextRequest) {
 
   console.log("🔍 [MIDDLEWARE] Path:", request.nextUrl.pathname, "| User:", user ? user.email : "NO USER");
 
-  const isAuthPage = request.nextUrl.pathname.startsWith("/login")
+  const isAuthPage =
+    request.nextUrl.pathname.startsWith("/login") ||
+    request.nextUrl.pathname.startsWith("/signup");
   const isDashboardPage = request.nextUrl.pathname.startsWith("/dashboard");
   const isInvoicesPage = request.nextUrl.pathname.startsWith("/invoices");
   const isClientsPage = request.nextUrl.pathname.startsWith("/clients");
   const isPaymentsPage = request.nextUrl.pathname.startsWith("/payments");
   const isSettingsPage = request.nextUrl.pathname.startsWith("/settings");
   const isTemplatePage = request.nextUrl.pathname.startsWith("/templates");
+  const isBusinessProfilePage = request.nextUrl.pathname.startsWith("/business-profile");
+  const isOnboardingPage = request.nextUrl.pathname.startsWith("/onboarding");
   const isReportsPage = request.nextUrl.pathname.startsWith("/reports");
-  const isProtectedPage = isDashboardPage || isInvoicesPage || isClientsPage || isPaymentsPage || isSettingsPage || isTemplatePage || isReportsPage;
+  const isProtectedPage =
+    isDashboardPage ||
+    isInvoicesPage ||
+    isClientsPage ||
+    isPaymentsPage ||
+    isSettingsPage ||
+    isTemplatePage ||
+    isBusinessProfilePage ||
+    isOnboardingPage ||
+    isReportsPage;
 
 
   // 1. Unauthenticated user trying to access protected route -> send to /login

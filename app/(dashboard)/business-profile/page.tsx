@@ -1,6 +1,6 @@
 "use client";
 
-import { type ChangeEvent, useEffect, useState } from "react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -12,15 +12,17 @@ import {
   X,
   Trash2,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import {
   businessProfileSchema,
   type BusinessProfileInput,
 } from "@/lib/validations/business-profile";
 import {
+  getBusinessProfileAction,
   removeBusinessLogoAction,
+  removeBusinessSignatureAction,
   saveBusinessProfileAction,
   uploadBusinessLogoAction,
+  uploadBusinessSignatureAction,
 } from "@/actions/business-profile";
 
 const MAX_LOGO_FILE_SIZE = 2 * 1024 * 1024;
@@ -35,17 +37,26 @@ const defaultValues: BusinessProfileInput = {
   tax_number: "",
   payment_details: "",
   logo_url: "",
+  signature_url: "",
 };
 
 export default function BusinessProfilePage() {
-  const supabase = createClient();
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  // Saved image paths in database
+  const savedLogoUrl = useRef<string>("");
+  const savedSignatureUrl = useRef<string>("");
+
+  // Previews & Files State
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [logoFile, setLogoFile] = useState<File | null>(null);
-  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [isRemovingLogo, setIsRemovingLogo] = useState(false);
+
+  const [signaturePreview, setSignaturePreview] = useState<string | null>(null);
+  const [signatureFile, setSignatureFile] = useState<File | null>(null);
+  const [isRemovingSignature, setIsRemovingSignature] = useState(false);
 
   const {
     register,
@@ -58,6 +69,7 @@ export default function BusinessProfilePage() {
     defaultValues,
   });
 
+  // Load Initial Profile Data
   useEffect(() => {
     let isMounted = true;
 
@@ -66,32 +78,29 @@ export default function BusinessProfilePage() {
       setError(null);
 
       try {
-        const {
-          data: { user },
-          error: authError,
-        } = await supabase.auth.getUser();
+        const result = await getBusinessProfileAction();
+        if (result.error) throw new Error(result.error);
 
-        if (authError || !user) {
-          if (isMounted) {
-            setError("You must be logged in to manage your business profile.");
-          }
-          return;
-        }
+        if (isMounted && result.profile) {
+          const profile = result.profile;
+          
+          savedLogoUrl.current = profile.logo_url || "";
+          savedSignatureUrl.current = profile.signature_url || "";
 
-        const { data, error: profileError } = await supabase
-          .from("business_profiles")
-          .select("*")
-          .eq("user_id", user.id)
-          .maybeSingle();
+          setLogoPreview(profile.logo_signed_url || null);
+          setSignaturePreview(profile.signature_signed_url || null);
 
-        if (profileError && profileError.code !== "PGRST116") {
-          throw profileError;
-        }
-
-        if (isMounted) {
-          const profile = data ?? defaultValues;
-          setLogoPreview(profile.logo_url || null);
-          reset(profile);
+          reset({
+            business_name: profile.business_name || "",
+            email: profile.email || "",
+            phone: profile.phone || "",
+            address: profile.address || "",
+            website: profile.website || "",
+            tax_number: profile.tax_number || "",
+            payment_details: profile.payment_details || "",
+            logo_url: profile.logo_url || "",
+            signature_url: profile.signature_url || "",
+          });
         }
       } catch (loadError) {
         if (isMounted) {
@@ -102,9 +111,7 @@ export default function BusinessProfilePage() {
           );
         }
       } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
+        if (isMounted) setIsLoading(false);
       }
     }
 
@@ -113,8 +120,9 @@ export default function BusinessProfilePage() {
     return () => {
       isMounted = false;
     };
-  }, [reset, supabase]);
+  }, [reset]);
 
+  // Handle Logo Upload Selection
   const handleLogoChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -131,10 +139,14 @@ export default function BusinessProfilePage() {
       return;
     }
 
+    if (logoFile && logoPreview?.startsWith("blob:")) {
+      URL.revokeObjectURL(logoPreview);
+    }
+
     setLogoFile(file);
-    const previewUrl = URL.createObjectURL(file);
-    setLogoPreview(previewUrl);
+    setLogoPreview(URL.createObjectURL(file));
     setError(null);
+    event.target.value = "";
   };
 
   const handleRemoveLogo = async () => {
@@ -149,57 +161,152 @@ export default function BusinessProfilePage() {
         return;
       }
 
+      if (logoPreview?.startsWith("blob:")) {
+        URL.revokeObjectURL(logoPreview);
+      }
+
       setLogoFile(null);
       setLogoPreview(null);
-      setValue("logo_url", "");
+      savedLogoUrl.current = "";
+      setValue("logo_url", "", { shouldValidate: true });
       setSuccess("Business logo removed.");
     } finally {
       setIsRemovingLogo(false);
     }
   };
 
+  // Handle Signature Upload Selection
+  const handleSignatureChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!ALLOWED_LOGO_TYPES.includes(file.type)) {
+      setError("Please upload a PNG, JPG, or WEBP signature file.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_LOGO_FILE_SIZE) {
+      setError("Signature file must be 2MB or less.");
+      event.target.value = "";
+      return;
+    }
+
+    if (signatureFile && signaturePreview?.startsWith("blob:")) {
+      URL.revokeObjectURL(signaturePreview);
+    }
+
+    setSignatureFile(file);
+    setSignaturePreview(URL.createObjectURL(file));
+    setError(null);
+    event.target.value = "";
+  };
+
+  const handleRemoveSignature = async () => {
+    setError(null);
+    setSuccess(null);
+    setIsRemovingSignature(true);
+
+    try {
+      const result = await removeBusinessSignatureAction();
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+
+      if (signaturePreview?.startsWith("blob:")) {
+        URL.revokeObjectURL(signaturePreview);
+      }
+
+      setSignatureFile(null);
+      setSignaturePreview(null);
+      savedSignatureUrl.current = "";
+      setValue("signature_url", "", { shouldValidate: true });
+      setSuccess("Business signature removed.");
+    } finally {
+      setIsRemovingSignature(false);
+    }
+  };
+
+  const handleCancel = () => {
+    reset();
+    setLogoFile(null);
+    setSignatureFile(null);
+    setError(null);
+    setSuccess(null);
+  };
+
   async function onSubmit(values: BusinessProfileInput) {
     setError(null);
     setSuccess(null);
 
-    let uploadedLogoUrl: string | null = values.logo_url || null;
+    try {
+      let finalLogoUrl = savedLogoUrl.current;
+      let finalSignatureUrl = savedSignatureUrl.current;
 
-    if (logoFile) {
-      setIsUploadingLogo(true);
-      try {
+      // 1. Upload new Logo if selected
+      if (logoFile) {
         const uploadResult = await uploadBusinessLogoAction(logoFile);
         if (uploadResult.error) {
           setError(uploadResult.error);
           return;
         }
-
         if (uploadResult.url) {
-          uploadedLogoUrl = uploadResult.url;
+          finalLogoUrl = uploadResult.url;
         }
-      } finally {
-        setIsUploadingLogo(false);
       }
+
+      // 2. Upload new Signature if selected
+      if (signatureFile) {
+        const uploadResult = await uploadBusinessSignatureAction(signatureFile);
+        if (uploadResult.error) {
+          setError(uploadResult.error);
+          return;
+        }
+        if (uploadResult.url) {
+          finalSignatureUrl = uploadResult.url;
+        }
+      }
+
+      // 3. Save profile data
+      const result = await saveBusinessProfileAction({
+        ...values,
+        logo_url: finalLogoUrl,
+        signature_url: finalSignatureUrl,
+      });
+
+      if (result?.error) {
+        setError(result.error);
+        return;
+      }
+
+      // Clean local blob URLs
+      if (logoPreview?.startsWith("blob:")) URL.revokeObjectURL(logoPreview);
+      if (signaturePreview?.startsWith("blob:")) URL.revokeObjectURL(signaturePreview);
+
+      savedLogoUrl.current = finalLogoUrl;
+      savedSignatureUrl.current = finalSignatureUrl;
+      setLogoFile(null);
+      setSignatureFile(null);
+
+      reset({
+        ...values,
+        logo_url: finalLogoUrl,
+        signature_url: finalSignatureUrl,
+      });
+
+      setSuccess("Business profile saved successfully.");
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : "Unable to save your business profile. Please try again."
+      );
     }
-
-    const result = await saveBusinessProfileAction({
-      ...values,
-      logo_url: uploadedLogoUrl ?? "",
-    });
-
-    if (result?.error) {
-      setError(result.error);
-      return;
-    }
-
-    setLogoFile(null);
-    setSuccess("Business profile saved successfully.");
-    reset({ ...values, logo_url: uploadedLogoUrl ?? "" });
-    setLogoPreview(uploadedLogoUrl || null);
-    setValue("logo_url", uploadedLogoUrl ?? "");
   }
 
   return (
-    <div className="min-h-screen bg-[#fbf9f9] p-6 md:p-8 text-[#1b1c1c]">
+    <div className="min-h-screen bg-[#fbf9f9] p-6 text-[#1b1c1c] md:p-8">
       <div className="mx-auto max-w-4xl space-y-6">
         <section className="rounded-2xl border border-[#e7ded2] bg-white p-8 shadow-xs">
           <div className="flex items-center gap-3">
@@ -210,7 +317,9 @@ export default function BusinessProfilePage() {
               <p className="text-[10px] font-bold tracking-widest text-[#635e54] uppercase">
                 BUSINESS PROFILE
               </p>
-              <h1 className="font-serif text-3xl text-[#162043]">Business Information</h1>
+              <h1 className="font-serif text-3xl text-[#162043]">
+                Business Information
+              </h1>
             </div>
           </div>
         </section>
@@ -235,9 +344,21 @@ export default function BusinessProfilePage() {
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-            <section className="rounded-2xl border border-[#e7ded2] bg-white p-8 shadow-xs space-y-6">
-              <h2 className="font-serif text-xl text-[#162043]">Business Information</h2>
+          <form
+            onSubmit={handleSubmit(onSubmit, (invalidErrors) => {
+              // Capture schema validation failures
+              const firstErrorKey = Object.keys(invalidErrors)[0];
+              if (firstErrorKey) {
+                setError(`Validation error: ${invalidErrors[firstErrorKey as keyof typeof invalidErrors]?.message}`);
+              }
+            })}
+            className="space-y-6"
+          >
+            {/* Business Form Fields */}
+            <section className="space-y-6 rounded-2xl border border-[#e7ded2] bg-white p-8 shadow-xs">
+              <h2 className="font-serif text-xl text-[#162043]">
+                Business Information
+              </h2>
 
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div className="space-y-2 md:col-span-2">
@@ -250,7 +371,9 @@ export default function BusinessProfilePage() {
                     placeholder="Your business name"
                   />
                   {errors.business_name && (
-                    <p className="text-xs text-red-600">{errors.business_name.message}</p>
+                    <p className="text-xs text-red-600">
+                      {errors.business_name.message}
+                    </p>
                   )}
                 </div>
 
@@ -265,7 +388,9 @@ export default function BusinessProfilePage() {
                     placeholder="hello@yourbusiness.com"
                   />
                   {errors.email && (
-                    <p className="text-xs text-red-600">{errors.email.message}</p>
+                    <p className="text-xs text-red-600">
+                      {errors.email.message}
+                    </p>
                   )}
                 </div>
 
@@ -279,7 +404,9 @@ export default function BusinessProfilePage() {
                     placeholder="+1 (555) 123-4567"
                   />
                   {errors.phone && (
-                    <p className="text-xs text-red-600">{errors.phone.message}</p>
+                    <p className="text-xs text-red-600">
+                      {errors.phone.message}
+                    </p>
                   )}
                 </div>
 
@@ -293,6 +420,11 @@ export default function BusinessProfilePage() {
                     className="w-full rounded-xl border border-[#e7ded2]/80 bg-[#f4f2f0]/60 px-4 py-3 text-xs font-medium text-[#162043] outline-none transition-all focus:border-[#162043] focus:bg-white"
                     placeholder="Street, city, country"
                   />
+                  {errors.address && (
+                    <p className="text-xs text-red-600">
+                      {errors.address.message}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -300,13 +432,15 @@ export default function BusinessProfilePage() {
                     Website
                   </label>
                   <input
-                    type="url"
+                    type="text"
                     {...register("website")}
                     className="w-full rounded-xl border border-[#e7ded2]/80 bg-[#f4f2f0]/60 px-4 py-3 text-xs font-medium text-[#162043] outline-none transition-all focus:border-[#162043] focus:bg-white"
                     placeholder="https://yourbusiness.com"
                   />
                   {errors.website && (
-                    <p className="text-xs text-red-600">{errors.website.message}</p>
+                    <p className="text-xs text-red-600">
+                      {errors.website.message}
+                    </p>
                   )}
                 </div>
 
@@ -319,13 +453,76 @@ export default function BusinessProfilePage() {
                     className="w-full rounded-xl border border-[#e7ded2]/80 bg-[#f4f2f0]/60 px-4 py-3 text-xs font-mono font-medium text-[#162043] outline-none transition-all focus:border-[#162043] focus:bg-white"
                     placeholder="VAT / EIN / registration number"
                   />
+                  {errors.tax_number && (
+                    <p className="text-xs text-red-600">
+                      {errors.tax_number.message}
+                    </p>
+                  )}
                 </div>
               </div>
             </section>
 
-            <section className="rounded-2xl border border-[#e7ded2] bg-white p-8 shadow-xs space-y-6">
-              <h2 className="font-serif text-xl text-[#162043]">Payment Information</h2>
+            {/* Signature Section */}
+            <section className="space-y-6 rounded-2xl border border-[#e7ded2] bg-white p-8 shadow-xs">
+              <h2 className="font-serif text-xl text-[#162043]">Signature</h2>
+              <div className="flex flex-col gap-4 md:flex-row md:items-center">
+                <div className="flex h-24 w-52 items-center justify-center overflow-hidden rounded-xl border border-[#d9d2c6] bg-white p-3 text-xs text-[#635e54] shadow-xs">
+                  {signaturePreview ? (
+                    <img
+                      src={signaturePreview}
+                      alt="Business signature preview"
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    "No signature uploaded"
+                  )}
+                </div>
+                <div className="flex-1 rounded-xl border border-dashed border-[#d9d2c6] bg-[#f7f5f1] p-5">
+                  <div className="flex items-center gap-3">
+                    <UploadCloud className="h-5 w-5 text-[#162043]" />
+                    <p className="text-sm font-semibold text-[#162043]">
+                      Business Signature
+                    </p>
+                  </div>
+                  <p className="mt-2 text-xs text-[#635e54]">
+                    PNG with a transparent background is recommended. PNG, JPG, or WEBP up to 2MB.
+                  </p>
+                  <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <label className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[#162043] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#243161] disabled:cursor-not-allowed disabled:opacity-60">
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={handleSignatureChange}
+                        disabled={isSubmitting}
+                        className="hidden"
+                      />
+                      {signaturePreview ? "Change Signature" : "Upload Signature"}
+                    </label>
+                    {signaturePreview && (
+                      <button
+                        type="button"
+                        onClick={handleRemoveSignature}
+                        disabled={isRemovingSignature || isSubmitting}
+                        className="inline-flex items-center gap-2 rounded-xl border border-[#d9d2c6] bg-white px-4 py-2.5 text-xs font-bold text-[#162043] transition-all hover:bg-[#f5f1ee] disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {isRemovingSignature ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
+                        Remove Signature
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
 
+            {/* Payment Info Section */}
+            <section className="space-y-6 rounded-2xl border border-[#e7ded2] bg-white p-8 shadow-xs">
+              <h2 className="font-serif text-xl text-[#162043]">
+                Payment Information
+              </h2>
               <div className="space-y-2">
                 <label className="block text-[10px] font-bold tracking-widest text-[#635e54] uppercase">
                   Bank / Payment Details
@@ -336,16 +533,25 @@ export default function BusinessProfilePage() {
                   className="w-full rounded-xl border border-[#e7ded2]/80 bg-[#f4f2f0]/60 px-4 py-3 text-xs font-medium text-[#162043] outline-none transition-all focus:border-[#162043] focus:bg-white"
                   placeholder="Bank name, account number, SWIFT, wallet details, or payment instructions"
                 />
+                {errors.payment_details && (
+                  <p className="text-xs text-red-600">
+                    {errors.payment_details.message}
+                  </p>
+                )}
               </div>
             </section>
 
-            <section className="rounded-2xl border border-[#e7ded2] bg-white p-8 shadow-xs space-y-6">
+            {/* Logo Section */}
+            <section className="space-y-6 rounded-2xl border border-[#e7ded2] bg-white p-8 shadow-xs">
               <h2 className="font-serif text-xl text-[#162043]">Logo</h2>
-
               <div className="flex flex-col gap-4 md:flex-row md:items-center">
                 <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl border border-[#d9d2c6] bg-white text-[#162043] shadow-xs">
                   {logoPreview ? (
-                    <img src={logoPreview} alt="Business logo preview" className="h-full w-full object-cover" />
+                    <img
+                      src={logoPreview}
+                      alt="Business logo preview"
+                      className="h-full w-full object-cover"
+                    />
                   ) : (
                     <ImageIcon className="h-8 w-8" />
                   )}
@@ -354,7 +560,9 @@ export default function BusinessProfilePage() {
                 <div className="flex-1 rounded-xl border border-dashed border-[#d9d2c6] bg-[#f7f5f1] p-5">
                   <div className="flex items-center gap-3">
                     <UploadCloud className="h-5 w-5 text-[#162043]" />
-                    <p className="text-sm font-semibold text-[#162043]">Business Logo</p>
+                    <p className="text-sm font-semibold text-[#162043]">
+                      Business Logo
+                    </p>
                   </div>
                   <p className="mt-2 text-xs text-[#635e54]">
                     PNG, JPG, or WEBP up to 2MB. Your logo will appear on invoices and PDF exports.
@@ -366,10 +574,10 @@ export default function BusinessProfilePage() {
                         type="file"
                         accept="image/png,image/jpeg,image/webp"
                         onChange={handleLogoChange}
-                        disabled={isUploadingLogo || isSubmitting}
+                        disabled={isSubmitting}
                         className="hidden"
                       />
-                      {isUploadingLogo ? "Uploading..." : "Upload Logo"}
+                      Upload Logo
                     </label>
 
                     {logoPreview && (
@@ -392,11 +600,13 @@ export default function BusinessProfilePage() {
               </div>
             </section>
 
+            {/* Action Buttons */}
             <div className="flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => reset()}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#d9d2c6] bg-white px-5 py-3 text-xs font-bold tracking-wider text-[#162043] transition-all hover:bg-[#f5f1ee]"
+                onClick={handleCancel}
+                disabled={isSubmitting}
+                className="inline-flex items-center gap-2 rounded-xl border border-[#d9d2c6] bg-white px-5 py-3 text-xs font-bold tracking-wider text-[#162043] transition-all hover:bg-[#f5f1ee] disabled:opacity-50"
               >
                 <X className="h-4 w-4" />
                 Cancel

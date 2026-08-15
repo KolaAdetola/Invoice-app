@@ -32,6 +32,7 @@ export type InvoiceTemplateConfig = {
 export type InvoiceTemplateBusiness = {
   business_name: string;
   logo_url?: string | null;
+  signature_url?: string | null;
   address?: string | null;
   phone?: string | null;
   email?: string | null;
@@ -389,14 +390,15 @@ export function InvoiceTemplate({
                 <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#003B96]">
                   <div
                     className="h-10 w-10 min-w-10 rounded-full border flex items-center justify-center relative"
-                    style={{
-                      borderColor: templateConfig.colors.primary,
-                      backgroundColor: templateConfig.colors.secondary,
-                    }}
                   >
-                    <div className="w-6 h-6 relative flex items-center justify-center">
-                      <div className="absolute w-5 h-1 bg-white border border-[#003B96]" />
-                      <div className="absolute h-5 w-1 bg-white border border-[#003B96]" />
+                    <div className="w-8 h-8 relative flex items-center justify-center">
+                      {business?.logo_url && (
+                        <img
+                          src={business.logo_url}
+                          alt={`${businessName} logo`}
+                          className="h-8 w-8 rounded-full object-cover"
+                        />
+                      )}
                     </div>
                   </div>
                   <div>
@@ -416,36 +418,14 @@ export function InvoiceTemplate({
                   <div className="flex flex-col relative">
                     <div className="flex items-baseline justify-between z-10">
                       <span className="whitespace-nowrap text-[11px]">Manager&apos;s Signature:</span>
-                      <div className="relative flex-1 ml-2">
-                        <svg
-                          viewBox="0 0 350 120"
-                          className="h-10 -mb-3.5 -mt-2 w-auto pointer-events-none filter drop-shadow-xs"
-                          style={{ overflow: "visible" }}
-                        >
-                          <g
-                            fill="none"
-                            stroke="#111827"
-                            strokeWidth="3.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <path d="M 30 55 C 20 25, 45 15, 55 40 C 62 60, 42 80, 25 70 C 15 62, 20 40, 35 30 C 45 25, 52 35, 48 45" />
-                            <circle cx="58" cy="68" r="2" fill="#111827" />
-                            <path d="M 75 65 L 90 28 L 105 68" />
-                            <path d="M 68 50 L 110 48" />
-                            <path d="M 160 22 L 130 75" />
-                            <path d="M 152 28 L 180 78" />
-                            <path d="M 125 52 L 182 48" />
-                            <path d="M 188 65 C 180 50, 195 40, 202 52 C 208 62, 198 75, 188 68 C 182 64, 186 52, 198 48" />
-                            <path d="M 202 26 L 202 70 C 202 72, 205 75, 212 68" />
-                            <path d="M 212 62 C 222 58, 224 48, 216 48 C 208 48, 208 68, 222 66" />
-                            <path d="M 235 32 L 232 68 C 232 72, 236 74, 240 70" />
-                            <path d="M 226 46 L 244 44" />
-                            <path d="M 248 58 C 244 48, 256 44, 260 54 C 264 64, 252 72, 246 64 C 244 60, 250 50, 258 52" />
-                            <path d="M 268 28 L 266 68 C 266 72, 270 74, 274 68" />
-                            <path d="M 280 62 C 276 50, 288 46, 292 54 C 296 62, 288 72, 280 66 C 278 62, 284 52, 292 52 L 292 68 C 292 72, 305 62, 345 52" />
-                          </g>
-                        </svg>
+                      <div className="relative flex-1 ml-2 h-10">
+                        {business?.signature_url && (
+                          <img
+                            src={business.signature_url}
+                            alt={`${businessName} signature`}
+                            className="h-10 max-w-full object-contain object-left"
+                          />
+                        )}
                       </div>
                     </div>
                     <div className="border-b border-dotted border-[#003B96] w-full h-1" />

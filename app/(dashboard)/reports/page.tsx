@@ -1,102 +1,117 @@
-"use client"
+"use client";
 
-import React, { useState, useEffect, useMemo } from "react"
-import { Download, ChevronDown, Loader2 } from "lucide-react"
-import { createClient } from "@/lib/supabase/client"
+import React, { useState, useEffect, useMemo } from "react";
+import { Download, ChevronDown, Loader2 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 
 export interface QuarterlySummary {
-  quarter: string
-  invoices: string
-  grossRevenue: string
-  collected: string
-  outstanding: string
-  isActive?: boolean
-  rawGross: number
-  rawCollected: number
+  quarter: string;
+  invoices: string;
+  grossRevenue: string;
+  collected: string;
+  outstanding: string;
+  isActive?: boolean;
+  rawGross: number;
+  rawCollected: number;
 }
 
 interface ClientOption {
-  id: string
-  contact_person: string
+  id: string;
+  contact_person: string;
 }
 
 export default function ReportsPage() {
   const [selectedYear, setSelectedYear] = useState<string>(
-    new Date().getFullYear().toString()
-  )
-  const [selectedClientId, setSelectedClientId] = useState<string>("ALL")
-  const [clients, setClients] = useState<ClientOption[]>([])
-  const [invoices, setInvoices] = useState<any[]>([])
-  const [isLoading, setIsLoading] = useState<boolean>(true)
+    new Date().getFullYear().toString(),
+  );
+  const [selectedClientId, setSelectedClientId] = useState<string>("ALL");
+  const [clients, setClients] = useState<ClientOption[]>([]);
+  const [invoices, setInvoices] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const supabase = createClient()
+  const supabase = createClient();
 
   // 1. Fetch Invoices and Clients from Supabase
   useEffect(() => {
     async function fetchData() {
-      setIsLoading(true)
+      setIsLoading(true);
       try {
-        // Fetch clients for dropdown filter
+        // Get currently logged-in user
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+
+        if (!user) {
+          setIsLoading(false);
+          return;
+        }
+
+        // 1. Fetch clients scoped to current user
         const { data: clientsData, error: clientsError } = await supabase
           .from("clients")
           .select("id, contact_person, email")
-          .order("contact_person", { ascending: true })
+          .eq("user_id", user.id) // <--- SCOPE BY USER
+          .order("contact_person", { ascending: true });
 
         if (clientsError) {
-          console.error("Error fetching clients:", clientsError.message)
+          console.error("Error fetching clients:", clientsError.message);
         } else if (clientsData) {
-          setClients(clientsData)
+          setClients(clientsData);
         }
 
-        // Fetch invoices
+        // 2. Fetch invoices scoped to current user
         const { data: invoicesData, error: invoicesError } = await supabase
           .from("invoices")
           .select("*")
-          .order("issue_date", { ascending: false })
+          .eq("user_id", user.id) // <--- SCOPE BY USER
+          .order("issue_date", { ascending: false });
 
         if (invoicesError) {
-          console.error("Error fetching reports invoices:", invoicesError.message)
+          console.error(
+            "Error fetching reports invoices:",
+            invoicesError.message,
+          );
         } else if (invoicesData) {
-          setInvoices(invoicesData)
+          setInvoices(invoicesData);
 
           // Set default selected year to latest available year if data exists
           const years = invoicesData
             .map((inv) => {
-              const d = inv.issue_date || inv.created_at
-              return d ? new Date(d).getFullYear().toString() : null
+              const d = inv.issue_date || inv.created_at;
+              return d ? new Date(d).getFullYear().toString() : null;
             })
-            .filter((y): y is string => y !== null && !isNaN(Number(y)))
+            .filter((y): y is string => y !== null && !isNaN(Number(y)));
 
           if (years.length > 0) {
-            const maxYear = Math.max(...years.map(Number)).toString()
-            setSelectedYear(maxYear)
+            const maxYear = Math.max(...years.map(Number)).toString();
+            setSelectedYear(maxYear);
           }
         }
       } catch (err) {
-        console.error("Unexpected error fetching reports:", err)
+        console.error("Unexpected error fetching reports:", err);
       } finally {
-        setIsLoading(false)
+        setIsLoading(false);
       }
     }
 
-    fetchData()
-  }, [])
+    fetchData();
+  }, []);
 
   // 2. Extract Available Years Dynamically
   const availableYears = useMemo(() => {
-    const yearsSet = new Set<string>()
-    const currentYearStr = new Date().getFullYear().toString()
-    yearsSet.add(currentYearStr) // Always include current year
+    const yearsSet = new Set<string>();
+    const currentYearStr = new Date().getFullYear().toString();
+    yearsSet.add(currentYearStr); // Always include current year
 
     invoices.forEach((inv) => {
-      const dateVal = inv.issue_date || inv.created_at
+      const dateVal = inv.issue_date || inv.created_at;
       if (dateVal) {
-        const yr = new Date(dateVal).getFullYear().toString()
-        if (!isNaN(Number(yr))) yearsSet.add(yr)
+        const yr = new Date(dateVal).getFullYear().toString();
+        if (!isNaN(Number(yr))) yearsSet.add(yr);
       }
-    })
-    return Array.from(yearsSet).sort((a, b) => Number(b) - Number(a))
-  }, [invoices])
+    });
+    return Array.from(yearsSet).sort((a, b) => Number(b) - Number(a));
+  }, [invoices]);
 
   // 3. Compute Quarterly Breakdown for Selected Year & Client Filter
   const quarterlyData = useMemo(() => {
@@ -108,44 +123,44 @@ export default function ReportsPage() {
       2: { count: 0, gross: 0, collected: 0, outstanding: 0 },
       3: { count: 0, gross: 0, collected: 0, outstanding: 0 },
       4: { count: 0, gross: 0, collected: 0, outstanding: 0 },
-    }
+    };
 
-    const currentYearNum = new Date().getFullYear()
-    const currentQuarter = Math.floor(new Date().getMonth() / 3) + 1
+    const currentYearNum = new Date().getFullYear();
+    const currentQuarter = Math.floor(new Date().getMonth() / 3) + 1;
 
     invoices.forEach((inv) => {
       // Apply Client Filter
       if (selectedClientId !== "ALL" && inv.client_id !== selectedClientId) {
-        return
+        return;
       }
 
-      const dateVal = inv.issue_date || inv.created_at
-      if (!dateVal) return
+      const dateVal = inv.issue_date || inv.created_at;
+      if (!dateVal) return;
 
-      const invDate = new Date(dateVal)
-      if (invDate.getFullYear().toString() !== selectedYear) return
+      const invDate = new Date(dateVal);
+      if (invDate.getFullYear().toString() !== selectedYear) return;
 
-      const q = Math.floor(invDate.getMonth() / 3) + 1
-      const amt = Number(inv.total ?? inv.subtotal ?? 0)
-      const status = String(inv.status || "").toUpperCase()
+      const q = Math.floor(invDate.getMonth() / 3) + 1;
+      const amt = Number(inv.total ?? inv.subtotal ?? 0);
+      const status = String(inv.status || "").toUpperCase();
 
-      quartersMap[q].count += 1
-      quartersMap[q].gross += amt
+      quartersMap[q].count += 1;
+      quartersMap[q].gross += amt;
 
       if (["PAID", "SETTLED", "COMPLETED"].includes(status)) {
-        quartersMap[q].collected += amt
+        quartersMap[q].collected += amt;
       } else {
-        quartersMap[q].outstanding += amt
+        quartersMap[q].outstanding += amt;
       }
-    })
+    });
 
     return [1, 2, 3, 4].map((q) => {
       const isCurrentActive =
-        selectedYear === currentYearNum.toString() && q === currentQuarter
+        selectedYear === currentYearNum.toString() && q === currentQuarter;
 
-      const gross = quartersMap[q].gross
-      const collected = quartersMap[q].collected
-      const outstanding = quartersMap[q].outstanding
+      const gross = quartersMap[q].gross;
+      const collected = quartersMap[q].collected;
+      const outstanding = quartersMap[q].outstanding;
 
       return {
         quarter: `Q${q} ${selectedYear}${isCurrentActive ? " (Active)" : ""}`,
@@ -165,24 +180,25 @@ export default function ReportsPage() {
         isActive: isCurrentActive || outstanding > 0,
         rawGross: gross,
         rawCollected: collected,
-      }
-    })
-  }, [invoices, selectedYear, selectedClientId])
+      };
+    });
+  }, [invoices, selectedYear, selectedClientId]);
 
   // 4. Compute Top KPI Metrics
-  const { grossInvoiced, totalSettled, estimatedTax, netMargin } = useMemo(() => {
-    const gross = quarterlyData.reduce((acc, q) => acc + q.rawGross, 0)
-    const settled = quarterlyData.reduce((acc, q) => acc + q.rawCollected, 0)
-    const tax = settled * 0.18 // 18% Tax Rate on Settled Revenue
-    const margin = gross > 0 ? ((settled / gross) * 100).toFixed(1) : "0.0"
+  const { grossInvoiced, totalSettled, estimatedTax, netMargin } =
+    useMemo(() => {
+      const gross = quarterlyData.reduce((acc, q) => acc + q.rawGross, 0);
+      const settled = quarterlyData.reduce((acc, q) => acc + q.rawCollected, 0);
+      const tax = settled * 0.02; // 18% Tax Rate on Settled Revenue
+      const margin = gross > 0 ? ((settled / gross) * 100).toFixed(1) : "0.0";
 
-    return {
-      grossInvoiced: gross,
-      totalSettled: settled,
-      estimatedTax: tax,
-      netMargin: `${margin}%`,
-    }
-  }, [quarterlyData])
+      return {
+        grossInvoiced: gross,
+        totalSettled: settled,
+        estimatedTax: tax,
+        netMargin: `${margin}%`,
+      };
+    }, [quarterlyData]);
 
   // 5. Handle CSV Export Action
   const handleExportCSV = () => {
@@ -192,32 +208,32 @@ export default function ReportsPage() {
       "Gross Revenue",
       "Collected",
       "Outstanding",
-    ]
+    ];
     const rows = quarterlyData.map((q) => [
       `"${q.quarter}"`,
       `"${q.invoices}"`,
       `"${q.grossRevenue}"`,
       `"${q.collected}"`,
       `"${q.outstanding}"`,
-    ])
+    ]);
 
     const csvContent =
       "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n")
+      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
 
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement("a")
-    link.setAttribute("href", encodedUri)
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
     link.setAttribute(
       "download",
       `Financial_Report_${selectedYear}_${
         selectedClientId === "ALL" ? "All_Clients" : selectedClientId
-      }.csv`
-    )
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-  }
+      }.csv`,
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   return (
     <div className="min-h-screen bg-[#fbf9f9] text-[#1b1c1c] p-8 space-y-6 font-sans">
@@ -231,7 +247,8 @@ export default function ReportsPage() {
             Financial Reports
           </h1>
           <p className="mt-1 text-xs font-medium text-[#635e54]">
-            Comprehensive income statements, tax estimation, and quarterly performance audit.
+            Comprehensive income statements, tax estimation, and quarterly
+            performance audit.
           </p>
         </div>
 
@@ -395,5 +412,5 @@ export default function ReportsPage() {
         </div>
       </section>
     </div>
-  )
+  );
 }

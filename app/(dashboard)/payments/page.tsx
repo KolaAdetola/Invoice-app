@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState, useEffect, useMemo } from "react"
-import { TrendingUp, Loader2, CheckCircle2, AlertCircle, Clock } from "lucide-react"
+import { TrendingUp, Loader2, CheckCircle2 } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 
 // Transaction Interface matching live Supabase records
@@ -34,15 +34,28 @@ export default function PaymentsPage() {
 
   const supabase = createClient()
 
-  // 1. Fetch live invoice & client data from Supabase
-  // 1. Fetch live invoice & client data from Supabase
+  // 1. Fetch live invoice & client data from Supabase scoped to current user
   const fetchLedgerData = async () => {
     setIsLoading(true)
     try {
-      // Step A: Fetch all columns from invoices to prevent 400 Bad Request on missing columns
+      // Step 0: Get current authenticated user
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser()
+
+      if (userError || !user) {
+        console.error("User not authenticated:", userError?.message)
+        setIsLoading(false)
+        return
+      }
+
+      // Step A: Fetch invoices owned by the current user
+      // Note: Replace "user_id" below if your database column uses a different name (e.g., "created_by")
       const { data: invoiceData, error: invoiceError } = await supabase
         .from("invoices")
         .select("*")
+        .eq("user_id", user.id)
         .order("created_at", { ascending: false })
 
       if (invoiceError) {
@@ -51,10 +64,11 @@ export default function PaymentsPage() {
         return
       }
 
-      // Step B: Fetch clients separately to avoid PostgREST relationship join errors
+      // Step B: Fetch clients owned by the current user
       const { data: clientsData, error: clientError } = await supabase
         .from("clients")
         .select("*")
+        .eq("user_id", user.id)
 
       if (clientError) {
         console.error("Error fetching clients:", clientError.message)
