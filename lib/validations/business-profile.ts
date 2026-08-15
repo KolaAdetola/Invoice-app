@@ -11,3 +11,5 @@ export const businessProfileSchema = z.object({
   logo_url: z.string().optional().or(z.literal("")),
   signature_url: z.string().optional().or(z.literal("")),
 });
+
+export type BusinessProfileInput = z.infer<typeof businessProfileSchema>;
