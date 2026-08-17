@@ -19,12 +19,24 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("full_name")
+    .eq("id", user.id)
+    .single();
+
+  const userFullName =
+    profile?.full_name ||
+    user.user_metadata?.full_name ||
+    user.email?.split("@")[0] ||
+    "User";
+
   const invoices = await getInvoices();
   const clients = await getClients();
 
   return (
     <DashboardClientView
-      userEmail={user.email || "User"}
+      userFullName={userFullName}
       key={user.id}
       initialInvoices={invoices}
       initialClients={clients}
