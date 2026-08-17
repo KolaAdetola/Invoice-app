@@ -83,7 +83,7 @@ export default function BusinessProfilePage() {
 
         if (isMounted && result.profile) {
           const profile = result.profile;
-          
+
           savedLogoUrl.current = profile.logo_url || "";
           savedSignatureUrl.current = profile.signature_url || "";
 
@@ -107,7 +107,7 @@ export default function BusinessProfilePage() {
           setError(
             loadError instanceof Error
               ? loadError.message
-              : "Unable to load business profile."
+              : "Unable to load business profile.",
           );
         }
       } finally {
@@ -282,7 +282,8 @@ export default function BusinessProfilePage() {
 
       // Clean local blob URLs
       if (logoPreview?.startsWith("blob:")) URL.revokeObjectURL(logoPreview);
-      if (signaturePreview?.startsWith("blob:")) URL.revokeObjectURL(signaturePreview);
+      if (signaturePreview?.startsWith("blob:"))
+        URL.revokeObjectURL(signaturePreview);
 
       savedLogoUrl.current = finalLogoUrl;
       savedSignatureUrl.current = finalSignatureUrl;
@@ -300,7 +301,7 @@ export default function BusinessProfilePage() {
       setError(
         saveError instanceof Error
           ? saveError.message
-          : "Unable to save your business profile. Please try again."
+          : "Unable to save your business profile. Please try again.",
       );
     }
   }
@@ -349,7 +350,9 @@ export default function BusinessProfilePage() {
               // Capture schema validation failures
               const firstErrorKey = Object.keys(invalidErrors)[0];
               if (firstErrorKey) {
-                setError(`Validation error: ${invalidErrors[firstErrorKey as keyof typeof invalidErrors]?.message}`);
+                setError(
+                  `Validation error: ${invalidErrors[firstErrorKey as keyof typeof invalidErrors]?.message}`,
+                );
               }
             })}
             className="space-y-6"
@@ -485,7 +488,8 @@ export default function BusinessProfilePage() {
                     </p>
                   </div>
                   <p className="mt-2 text-xs text-[#635e54]">
-                    PNG with a transparent background is recommended. PNG, JPG, or WEBP up to 2MB.
+                    PNG with a transparent background is recommended. PNG, JPG,
+                    or WEBP up to 2MB.
                   </p>
                   <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
                     <label className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[#162043] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#243161] disabled:cursor-not-allowed disabled:opacity-60">
@@ -496,7 +500,9 @@ export default function BusinessProfilePage() {
                         disabled={isSubmitting}
                         className="hidden"
                       />
-                      {signaturePreview ? "Change Signature" : "Upload Signature"}
+                      {signaturePreview
+                        ? "Change Signature"
+                        : "Upload Signature"}
                     </label>
                     {signaturePreview && (
                       <button
@@ -524,15 +530,36 @@ export default function BusinessProfilePage() {
                 Payment Information
               </h2>
               <div className="space-y-2">
-                <label className="block text-[10px] font-bold tracking-widest text-[#635e54] uppercase">
-                  Bank / Payment Details
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-[10px] font-bold tracking-widest text-[#635e54] uppercase">
+                    Bank / Payment Details
+                  </label>
+                  <span className="text-[11px] font-medium text-[#635e54]">
+                    Press{" "}
+                    <kbd className="rounded border border-[#e7ded2] bg-[#f4f2f0] px-1.5 py-0.5 font-mono text-[10px] text-[#162043]">
+                      Enter ↵
+                    </kbd>{" "}
+                    after each entry
+                  </span>
+                </div>
+
                 <textarea
                   {...register("payment_details")}
-                  rows={4}
+                  rows={5}
                   className="w-full rounded-xl border border-[#e7ded2]/80 bg-[#f4f2f0]/60 px-4 py-3 text-xs font-medium text-[#162043] outline-none transition-all focus:border-[#162043] focus:bg-white"
-                  placeholder="Bank name, account number, SWIFT, wallet details, or payment instructions"
+                  placeholder={`Bank Name: First City Monument Bank
+                                  Account Name: Acme Corp Ltd
+                                  Account Number: 1234567890
+                                  SWIFT/BIC: FCMB1234
+                                  Sort Code / Routing: 058-152`}
                 />
+
+                <p className="text-[11px] text-[#635e54]">
+                  Tip: Put each piece of information on a new line (e.g. Bank
+                  Name, Account Number, SWIFT) so it displays cleanly on your
+                  invoices.
+                </p>
+
                 {errors.payment_details && (
                   <p className="text-xs text-red-600">
                     {errors.payment_details.message}
@@ -565,7 +592,8 @@ export default function BusinessProfilePage() {
                     </p>
                   </div>
                   <p className="mt-2 text-xs text-[#635e54]">
-                    PNG, JPG, or WEBP up to 2MB. Your logo will appear on invoices and PDF exports.
+                    PNG, JPG, or WEBP up to 2MB. Your logo will appear on
+                    invoices and PDF exports.
                   </p>
 
                   <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">

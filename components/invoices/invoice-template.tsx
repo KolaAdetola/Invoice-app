@@ -170,13 +170,13 @@ export function InvoiceTemplate({
           >
             {templateConfig.header.showLogo && (
               <div
-                className="h-12 w-12 min-w-12 rounded-full border-2 flex items-center justify-center relative shadow-xs"
+                className="size-12 flex items-center justify-center relative"
               >
                 {business?.logo_url ? (
                   <img
                     src={business.logo_url}
                     alt={`${businessName} logo`}
-                    className="h-8 w-8 rounded-full object-cover"
+                    className=" object-cover"
                   />
                 ) : (
                   <div className="w-8 h-8 relative flex items-center justify-center">
@@ -389,14 +389,14 @@ export function InvoiceTemplate({
               >
                 <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#003B96]">
                   <div
-                    className="h-10 w-10 min-w-10 rounded-full border flex items-center justify-center relative"
+                    className="size-10 flex items-center justify-center relative"
                   >
-                    <div className="w-8 h-8 relative flex items-center justify-center">
+                    <div className=" size-10 relative flex items-center justify-center">
                       {business?.logo_url && (
                         <img
                           src={business.logo_url}
                           alt={`${businessName} logo`}
-                          className="h-8 w-8 rounded-full object-cover"
+                          className="size-10 object-cover"
                         />
                       )}
                     </div>

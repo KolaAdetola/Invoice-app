@@ -25,13 +25,13 @@ import { AddClientModal } from "@/components/dashboard/add-client-modal";
 import { CreateInvoiceModal } from "@/components/dashboard/create-invoice-modal";
 
 interface DashboardClientViewProps {
-  userEmail: string;
+  userFullName: string;
   initialInvoices: any[];
   initialClients: any[];
 }
 
 export function DashboardClientView({
-  userEmail,
+  userFullName,
   initialInvoices = [],
   initialClients = [],
 }: DashboardClientViewProps) {
@@ -47,8 +47,12 @@ export function DashboardClientView({
   const [isClientModalOpen, setIsClientModalOpen] = useState(false);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
 
-  useEffect(() => { setInvoices(initialInvoices); }, [initialInvoices]);
-  useEffect(() => { setClients(initialClients); }, [initialClients]);
+  useEffect(() => {
+    setInvoices(initialInvoices);
+  }, [initialInvoices]);
+  useEffect(() => {
+    setClients(initialClients);
+  }, [initialClients]);
 
   // Realtime Subscriptions
   useEffect(() => {
@@ -68,12 +72,16 @@ export function DashboardClientView({
             setCurrentPage(1);
           } else if (payload.eventType === "UPDATE") {
             setInvoices((prev) =>
-              prev.map((inv) => (inv.id === payload.new.id ? payload.new : inv))
+              prev.map((inv) =>
+                inv.id === payload.new.id ? payload.new : inv,
+              ),
             );
           } else if (payload.eventType === "DELETE") {
-            setInvoices((prev) => prev.filter((inv) => inv.id !== payload.old.id));
+            setInvoices((prev) =>
+              prev.filter((inv) => inv.id !== payload.old.id),
+            );
           }
-        }
+        },
       )
       .subscribe();
 
@@ -90,12 +98,16 @@ export function DashboardClientView({
             });
           } else if (payload.eventType === "UPDATE") {
             setClients((prev) =>
-              prev.map((cli) => (cli.id === payload.new.id ? payload.new : cli))
+              prev.map((cli) =>
+                cli.id === payload.new.id ? payload.new : cli,
+              ),
             );
           } else if (payload.eventType === "DELETE") {
-            setClients((prev) => prev.filter((cli) => cli.id !== payload.old.id));
+            setClients((prev) =>
+              prev.filter((cli) => cli.id !== payload.old.id),
+            );
           }
-        }
+        },
       )
       .subscribe();
 
@@ -105,7 +117,9 @@ export function DashboardClientView({
     };
   }, []);
 
-  const userName = userEmail ? userEmail.split("@")[0] : "User";
+  // Priority: userFullName -> userEmail (sliced before @) -> "User"
+  const displayName = userFullName  
+  console.log("Display Name:", displayName);
 
   const formatDate = (dateValue: string | Date | undefined | null) => {
     if (!dateValue) return "N/A";
@@ -144,33 +158,36 @@ export function DashboardClientView({
   }, [invoices, searchQuery]);
 
   // Dynamic metrics based on active dataset
-  const totalRevenue = useMemo(() => 
-    invoices
-      .filter((inv) => String(inv.status).toUpperCase() === "PAID")
-      .reduce((acc, inv) => acc + getInvoiceAmount(inv), 0),
-    [invoices]
+  const totalRevenue = useMemo(
+    () =>
+      invoices
+        .filter((inv) => String(inv.status).toUpperCase() === "PAID")
+        .reduce((acc, inv) => acc + getInvoiceAmount(inv), 0),
+    [invoices],
   );
 
-  const pendingAmount = useMemo(() => 
-    invoices
-      .filter((inv) => String(inv.status).toUpperCase() === "PENDING")
-      .reduce((acc, inv) => acc + getInvoiceAmount(inv), 0),
-    [invoices]
+  const pendingAmount = useMemo(
+    () =>
+      invoices
+        .filter((inv) => String(inv.status).toUpperCase() === "PENDING")
+        .reduce((acc, inv) => acc + getInvoiceAmount(inv), 0),
+    [invoices],
   );
 
-  const overdueAmount = useMemo(() => 
-    invoices
-      .filter((inv) => String(inv.status).toUpperCase() === "OVERDUE")
-      .reduce((acc, inv) => acc + getInvoiceAmount(inv), 0),
-    [invoices]
+  const overdueAmount = useMemo(
+    () =>
+      invoices
+        .filter((inv) => String(inv.status).toUpperCase() === "OVERDUE")
+        .reduce((acc, inv) => acc + getInvoiceAmount(inv), 0),
+    [invoices],
   );
 
   const pendingCount = invoices.filter(
-    (inv) => String(inv.status).toUpperCase() === "PENDING"
+    (inv) => String(inv.status).toUpperCase() === "PENDING",
   ).length;
 
   const overdueCount = invoices.filter(
-    (inv) => String(inv.status).toUpperCase() === "OVERDUE"
+    (inv) => String(inv.status).toUpperCase() === "OVERDUE",
   ).length;
 
   // Pagination Logic
@@ -178,7 +195,7 @@ export function DashboardClientView({
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
   const paginatedInvoices = filteredInvoices.slice(
     startIndex,
-    startIndex + ITEMS_PER_PAGE
+    startIndex + ITEMS_PER_PAGE,
   );
 
   const handleInvoiceCreated = (newInvoice?: any) => {
@@ -193,15 +210,15 @@ export function DashboardClientView({
 
   const handleMarkAsPaid = async (
     e: React.MouseEvent,
-    invoiceId: string | number
+    invoiceId: string | number,
   ) => {
     e.stopPropagation();
     const previousInvoices = [...invoices];
 
     setInvoices((prev) =>
       prev.map((inv) =>
-        inv.id === invoiceId ? { ...inv, status: "PAID" } : inv
-      )
+        inv.id === invoiceId ? { ...inv, status: "PAID" } : inv,
+      ),
     );
 
     try {
@@ -223,7 +240,7 @@ export function DashboardClientView({
 
   const handleDeleteInvoice = async (
     e: React.MouseEvent,
-    invoiceId: string | number
+    invoiceId: string | number,
   ) => {
     e.stopPropagation();
     if (!confirm("Are you sure you want to delete this invoice?")) return;
@@ -311,7 +328,7 @@ export function DashboardClientView({
               PORTFOLIO OVERVIEW
             </span>
             <h2 className="mt-1 font-serif text-3xl text-[#162043] capitalize">
-              Good morning, {userName}.
+              Good morning, {displayName}.
             </h2>
             <p className="mt-2 text-xs font-medium text-[#635e54]">
               Your active portfolio contains{" "}
@@ -593,7 +610,10 @@ export function DashboardClientView({
                 </span>{" "}
                 to{" "}
                 <span className="font-bold text-[#162043]">
-                  {Math.min(startIndex + ITEMS_PER_PAGE, filteredInvoices.length)}
+                  {Math.min(
+                    startIndex + ITEMS_PER_PAGE,
+                    filteredInvoices.length,
+                  )}
                 </span>{" "}
                 of{" "}
                 <span className="font-bold text-[#162043]">
